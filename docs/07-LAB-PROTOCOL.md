@@ -3,7 +3,8 @@ Path `.lab/V1/M01/S01/` (use matching version/module/stage). Agent creates only 
 - LESSON.md: goal, prerequisites, prior state, problem, key terms EN/VN, theory recap or deep lesson, sequence/flow before vs after, why chosen and what not to do, file responsibilities, short example, 3 recall/interview questions.
 - TASKS.md: ordered small tasks, commands with working directory and shell assumptions, expected observable outcomes, hints first, no hidden prerequisites. Include manual lab failure case when appropriate.
 - CHANGES.md: exact target paths, create/modify/delete intent, existing symbol, explanation, dependencies and config changes, what stays unchanged. No edits outside scope.
-- SOLUTION/: relative paths matching real targets, snippets or full small files clearly marked; PATCH.md for modifications with context; no secrets, no automatic apply. Include test examples. Don't copy whole upstream source.
+- Per-task `material/`: each opened task has its own directory with a material README, code snippets, DTOs, JSON fixtures, configuration, SQL or other task inputs as needed. Use `material/fixtures/` for fixture collections.
+- Per-task `material/solution/`: worked snippets or small files with paths matching real targets. Add PATCH.md or a patch with context for modifications. Keep solutions separate from instructions, use sample credentials only, and apply changes manually.
 - VERIFICATION.md: acceptance checks (FR/endpoint IDs), commands, sample requests/results, negative cases, cleanup, rollback hints. Clearly distinguish expected vs observed.
 - REVIEW.md: created only after user implementation; actual git diff, test output summary, issue severity/path/cause/fix, retest, remaining risks. Never say passed if not run.
 

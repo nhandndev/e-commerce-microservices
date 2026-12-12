@@ -1,30 +1,28 @@
 # Shopcore — bắt đầu tại đây
-Bộ tài liệu baseline đề xuất, chưa phải source code đã chạy. Mục tiêu: tự xây dựng e-commerce, ôn Backend, học Microservices/System Design/Kubernetes, có project CV giải thích được. Không chạy theo số lượng công nghệ.
 
-## Setup (người học thực hiện)
-1. Giải nén toàn bộ vào thư mục Shopcore mới. Mở thư mục này bằng IDE/Agent.
-2. `git clone https://github.com/sivaprasadreddy/spring-boot-microservices-course.git .originalProject` (nếu đã có thì không clone lại). `git -C .originalProject rev-parse HEAD` để ghi commit.
-3. Khởi tạo Git riêng cho Shopcore nếu chưa có. Không commit repo lồng, secrets hay lab solutions. Tự tạo `.gitignore` và `.dockerignore` trước khi có source theo docs/08.
-4. Gửi prompt BOOTSTRAP trong PROMPTS.md. Agent chỉ phân tích, tạo báo cáo và đề xuất tài liệu trong .lab/bootstrap; bạn duyệt trước khi bắt đầu code.
-5. Gửi prompt STAGE lần lượt theo docs/06. Không yêu cầu build toàn bộ một lần.
+Shopcore V1 là modular monolith với một Spring Boot Application. Dùng [bộ tài liệu remake](.lab/document/remake/INDEX.md), [roadmap](.lab/document/remake/ROADMAP.md) và [tiến độ](.lab/PROGRESS.md) để học từng Stage.
 
-## Cấu trúc đích
+## Cấu trúc làm việc
+
 ```text
 shopcore/
-  AGENTS.md
-  START-HERE.md
-  PROMPTS.md
-  docs/                      # hợp đồng đã duyệt
-  .originalProject/          # repo gốc, read-only
-  .lab/                      # bài học, code mẫu, evidence, progress
-  backend/                   # V1 do người học viết
-  frontend/                  # React do người học viết
-  services/                  # V2, chỉ tạo khi tới stage
-  infrastructure/            # Compose/K8s/CI assets theo stage
+  AGENTS.md                     # Quy tắc cho agent và quy ước material
+  PROMPTS.md                    # Mẫu yêu cầu giảng và review
+  .originalProject/             # Upstream mới, đọc tham khảo
+  .lab/document/remake/         # SRS, API, DBML, kiến trúc và roadmap đang dùng
+  .lab/V1/<Module>/<Stage>/<Task>/material/
+  backend/                      # Một Maven project, một ShopcoreApplication
+  frontend/                     # React theo Stage riêng
+  infrastructure/               # Postgres/Redis Compose ở V1
+  docs/                         # Baseline trước remake
 ```
-Không cần tạo thư mục rỗng trước. `.github/workflows` là vị trí CI thật ở stage tương ứng. Không có code ứng dụng trong ZIP.
 
-## Thứ tự đọc
-AGENTS → docs/00,01,02,03,04,05 → docs/06 (roadmap) → docs/07 (lab) → docs/08 (verification) → docs/09 (mapping) → docs/10 (migration) → docs/11 (K8s/CI) → docs/12 (CV). Mọi tài liệu là baseline cần đối chiếu repo và duyệt; không tự sửa hợp đồng.
+Upstream là [hoangtien2k3/ecommerce-microservices](https://github.com/hoangtien2k3/ecommerce-microservices) tại `2d687821f8246f426e536641cd0503cb15465275`. Kiểm tra bằng `git -C .originalProject remote get-url origin` và `git -C .originalProject rev-parse HEAD`. Đọc cách map tại [Source map](.lab/document/remake/SOURCE-MAP.md).
 
-Ngân sách 160 giờ là mục tiêu MVP, không bảo đảm hoàn thành. Với tự viết mọi stage, 22–32 ngày x 8h là dự phòng thực tế; nếu chỉ có 20 ngày, cắt optional và đơn giản UI, không bỏ kiểm thử checkout/security. Không xem phần trăm bao phủ roadmap là kết quả đo lường khi chưa có roadmap gốc.
+Mở `backend/pom.xml` trong IntelliJ với JDK 21 và chạy `com.example.shopcore.ShopcoreApplication`. Các package nghiệp vụ nằm trong cùng `backend/src/main/java/com/example/shopcore/`. Tách service sau gate V1 theo roadmap.
+
+## Cách học
+
+1. Đọc [AGENTS.md](AGENTS.md), [tiến độ](.lab/PROGRESS.md) và [chỉ mục Task](.lab/document/remake/MODULE-STAGE-TASK.md).
+2. Đọc mục tiêu và tiêu chí của Task hiện tại. Mở `material/README.md` để xem DTO, patch, JSON hoặc file mẫu cần thiết.
+3. Tự thực hành trong backend, đối chiếu lời giải ở `material/solution/` sau khi thử, rồi gửi status, output hoặc diff để review.
