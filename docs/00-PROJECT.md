@@ -1,0 +1,6 @@
+# Project overview
+Shopcore: single-seller general retail, V1 modular monolith, V2 five services + gateway, V3 local Kubernetes, V4 CI/portfolio. Reference https://github.com/sivaprasadreddy/spring-boot-microservices-course (README verified; source audit delegated). Upstream catalog/order/notification/gateway/webapp; proposed replacement React, JWT, Kafka, independent Redis cart; not upstream facts.
+
+Stack baseline: Java 21, Spring Boot 3.x compatible maintained patch, Maven Wrapper, Spring MVC/Data JPA/Security, PostgreSQL, Flyway, Redis, React + TypeScript + Vite, JUnit/Mockito/Testcontainers. V2 Spring Cloud compatible release train (Gateway, OpenFeign), Resilience4j, Kafka, Micrometer tracing; V3 Docker/Kubernetes local (kind or minikube choose one), V4 GitHub Actions. Agent must verify exact versions and compatibility before proposing dependency snippets; no arbitrary latest. Docker Compose local from foundation. No cloud cost by default.
+
+Out of scope: payment gateway, coupons, flash sale, marketplace, complex variants, real shipping, reviews, Elasticsearch, CQRS, event sourcing, service mesh, Terraform, ArgoCD. Optional OAuth2/OIDC, AWS, replication, advanced tracing/outbox exercises (reliable publishing is mandatory if claiming guaranteed delivery). Choose simple layered architecture; use ports only for useful boundaries. No fake scale claims.
