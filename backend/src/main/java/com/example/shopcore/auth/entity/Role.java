@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -16,6 +17,7 @@ import java.util.UUID;
 @AllArgsConstructor
 
 public class Role {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private UUID id;
@@ -24,4 +26,7 @@ public class Role {
     @Column(length = 16 , nullable = false)
     private RoleName roleName;
 
+    @ManyToMany
+
+    Set<User> users;
 }
