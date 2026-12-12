@@ -26,7 +26,6 @@ public class Role {
     @Column(length = 16 , nullable = false)
     private RoleName roleName;
 
-    @ManyToMany
-
+    @ManyToMany(mappedBy = "roles")
     Set<User> users;
 }
