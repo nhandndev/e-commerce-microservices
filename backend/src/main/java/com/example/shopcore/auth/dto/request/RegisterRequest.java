@@ -2,23 +2,26 @@ package com.example.shopcore.auth.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
+import lombok.NoArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class RegisterRequest {
 
     @NotBlank
-    @Size(min = 3, max = 50)
+    @Size(max = 50)
     private String username;
 
     @NotBlank
-    @Size( max = 100)
+    @Size(max = 100)
     private String fullName;
 
     @Email

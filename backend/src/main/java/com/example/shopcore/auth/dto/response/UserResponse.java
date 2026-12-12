@@ -5,8 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -15,8 +14,8 @@ import java.util.UUID;
 public class UserResponse {
     private UUID id;
     private String username;
-    private String fullname;
+    private String fullName;
     private String email;
     @Builder.Default
-    private Set<RoleName> roles = new HashSet<>();
+    private List<RoleName> roles = List.of();
 }

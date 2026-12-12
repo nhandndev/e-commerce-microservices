@@ -19,11 +19,10 @@ import java.util.UUID;
 public class Role {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 16 , nullable = false)
+    @Column(name = "name", length = 16, nullable = false)
     private RoleName roleName;
 
     @ManyToMany(mappedBy = "roles")
