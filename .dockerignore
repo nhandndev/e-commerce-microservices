@@ -1,0 +1,11 @@
+.git
+**/.git
+.originalProject
+.lab
+**/.env
+**/.env.*
+**/target
+**/node_modules
+**/dist
+**/.idea
+**/.DS_Store

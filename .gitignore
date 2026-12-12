@@ -1,0 +1,14 @@
+/.originalProject/
+/.lab/
+.env
+.env.*
+!.env.example
+/target/
+**/target/
+/node_modules/
+**/node_modules/
+**/dist/
+.idea/
+*.iml
+.DS_Store
+.lab.*
