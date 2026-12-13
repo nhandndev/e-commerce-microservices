@@ -6,6 +6,7 @@ import java.util.Objects;
 import com.example.shopcore.common.api.ErrorResponse;
 import com.example.shopcore.common.api.ErrorResponse.FieldViolation;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -47,6 +48,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpectedException(Exception exception, WebRequest request) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "uk_categories_normalized_name".equals(violation.getConstraintName())) {
+                return respond(exception, ErrorCode.CONFLICT, HttpHeaders.EMPTY, request, List.of());
+            }
+        }
         log.error("Unexpected error while handling a request.", exception);
         return respond(exception, ErrorCode.INTERNAL_SERVER_ERROR, HttpHeaders.EMPTY, request, List.of());
     }
