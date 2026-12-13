@@ -9,6 +9,7 @@ import com.example.shopcore.catalog.dto.response.ProductResponse;
 import com.example.shopcore.catalog.entity.Product;
 import com.example.shopcore.catalog.service.ProductService;
 import com.example.shopcore.common.api.ApiResponse;
+import com.example.shopcore.common.api.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -29,10 +31,15 @@ public class ProductController {
     private final ProductService productService;
 
     @GetMapping("/products")
-    public ApiResponse<List<ProductResponse>> listActiveProducts() {
-        return ApiResponse.<List<ProductResponse>>builder()
+    public ApiResponse<PageResponse<ProductResponse>> listActiveProducts(
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort) {
+        PageResponse<ProductResponse> pageResponse = productService.listActiveProducts(name, page, size, sort);
+        return ApiResponse.<PageResponse<ProductResponse>>builder()
                 .success(true)
-                .data(productService.listActiveProducts())
+                .data(pageResponse)
                 .build();
     }
 

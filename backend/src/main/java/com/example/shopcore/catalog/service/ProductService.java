@@ -10,9 +10,12 @@ import com.example.shopcore.catalog.entity.Category;
 import com.example.shopcore.catalog.entity.Product;
 import com.example.shopcore.catalog.repository.CategoryRepository;
 import com.example.shopcore.catalog.repository.ProductRepository;
+import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +27,46 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> listActiveProducts() {
-        return productRepository.findAllByActiveTrueOrderByIdAsc().stream()
-                .map(product -> buildProductResponse(product))
-                .toList();
+    public PageResponse<ProductResponse> listActiveProducts(
+            String name, int page, int size, String sort) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+
+        if (sort == null) {
+            sort = "name,asc";
+        }
+
+        Sort productSort = buildProductSort(sort);
+        PageRequest pageRequest = PageRequest.of(page, size, productSort);
+
+        if (name != null) {
+            name = name.strip();
+        }else{
+            name ="";
+        }
+
+        Page<ProductResponse> productResponses = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name,pageRequest)
+                .map(product -> buildProductResponse(product));
+        return PageResponse.<ProductResponse>builder()
+                .page(productResponses.getNumber())
+                .size(productResponses.getSize())
+                .totalElements(productResponses.getTotalElements())
+                .totalPages(productResponses.getTotalPages())
+                .content(productResponses.getContent())
+                .sort(sort)
+                .build();
+    }
+
+    private Sort buildProductSort(String requestedSort) {
+        Sort productSort = switch (requestedSort) {
+            case "name,asc" -> Sort.by("name");
+            case "priceVnd,asc" -> Sort.by("priceVnd");
+            case "priceVnd,desc" -> Sort.by(Sort.Direction.DESC, "priceVnd");
+            case "createdAt,desc" -> Sort.by(Sort.Direction.DESC, "createdAt");
+            default -> throw new AppException(ErrorCode.BAD_REQUEST);
+        };
+        return productSort.and(Sort.by("id"));
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +132,7 @@ public class ProductService {
 
     private Category lockActiveCategory(UUID categoryId) {
         return categoryRepository.findCategoryForUpdate(categoryId)
-                .filter(Category::isActive)
+                .filter(category -> category.isActive())
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
     }
 
