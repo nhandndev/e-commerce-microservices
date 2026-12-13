@@ -7,6 +7,7 @@ import com.example.shopcore.common.api.ErrorResponse;
 import com.example.shopcore.common.api.ErrorResponse.FieldViolation;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -48,9 +49,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpectedException(Exception exception, WebRequest request) {
+        // The original database error may be wrapped in another exception.
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            // Another request already updated this record.
+            if (cause instanceof OptimisticLockingFailureException) {
+                return respond(exception, ErrorCode.CONFLICT, HttpHeaders.EMPTY, request, List.of());
+            }
+            // The category name or product SKU is already in use.
             if (cause instanceof ConstraintViolationException violation
-                    && "uk_categories_normalized_name".equals(violation.getConstraintName())) {
+                    && ("uk_categories_normalized_name".equals(violation.getConstraintName())
+                            || "uk_products_sku".equals(violation.getConstraintName()))) {
                 return respond(exception, ErrorCode.CONFLICT, HttpHeaders.EMPTY, request, List.of());
             }
         }

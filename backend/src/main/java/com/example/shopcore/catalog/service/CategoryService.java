@@ -7,6 +7,7 @@ import com.example.shopcore.catalog.dto.request.CategoryRequest;
 import com.example.shopcore.catalog.dto.response.CategoryResponse;
 import com.example.shopcore.catalog.entity.Category;
 import com.example.shopcore.catalog.repository.CategoryRepository;
+import com.example.shopcore.catalog.repository.ProductRepository;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -18,47 +19,50 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CategoryService {
     private final CategoryRepository categoryRepository;
+    private final ProductRepository productRepository;
 
     @Transactional(readOnly = true)
-    public List<CategoryResponse> listActive() {
+    public List<CategoryResponse> listActiveCategories() {
         return categoryRepository.findAllByActiveTrueOrderByNameAscIdAsc().stream()
-                .map(this::toResponse)
+                .map(category -> buildCategoryResponse(category))
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<CategoryResponse> listAll() {
+    public List<CategoryResponse> listAdminCategories() {
         return categoryRepository.findAll(Sort.by("name", "id")).stream()
-                .map(this::toResponse)
+                .map(category -> buildCategoryResponse(category))
                 .toList();
     }
 
     @Transactional
-    public CategoryResponse create(CategoryRequest request) {
-        return save(new Category(), request.getName());
+    public CategoryResponse createAdminCategory(CategoryRequest request) {
+        Category category = new Category();
+        category.setName(request.getName().trim());
+        Category savedCategory = categoryRepository.save(category);
+        return buildCategoryResponse(savedCategory);
     }
 
     @Transactional
-    public CategoryResponse update(UUID id, CategoryRequest request) {
-        return save(findCategory(id), request.getName());
-    }
-
-    @Transactional
-    public void deactivate(UUID id) {
-        findCategory(id).setActive(false);
-    }
-
-    private Category findCategory(UUID id) {
-        return categoryRepository.findById(id)
+    public CategoryResponse updateAdminCategory(UUID id, CategoryRequest request) {
+        Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
+        category.setName(request.getName().trim());
+        Category savedCategory = categoryRepository.save(category);
+        return buildCategoryResponse(savedCategory);
     }
 
-    private CategoryResponse save(Category category, String name) {
-        category.setName(name.trim());
-        return toResponse(categoryRepository.save(category));
+    @Transactional
+    public void deactivateAdminCategory(UUID id) {
+        Category category = categoryRepository.findCategoryForUpdate(id)
+                .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
+        if (productRepository.existsByCategoryIdAndActiveTrue(id)) {
+            throw new AppException(ErrorCode.CONFLICT);
+        }
+        category.setActive(false);
     }
 
-    private CategoryResponse toResponse(Category category) {
+    private CategoryResponse buildCategoryResponse(Category category) {
         return CategoryResponse.builder()
                 .id(category.getId())
                 .name(category.getName())
