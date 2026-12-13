@@ -38,6 +38,7 @@ public class Product {
     @Column(name = "price_vnd", nullable = false)
     private long priceVnd;
 
+    @Setter
     @Column(nullable = false)
     private int stock;
 

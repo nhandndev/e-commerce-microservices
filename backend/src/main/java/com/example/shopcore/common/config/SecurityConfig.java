@@ -41,13 +41,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.ignoringRequestMatchers(
                         "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
                         "/api/v1/admin/categories", "/api/v1/admin/categories/*",
-                        "/api/v1/admin/products", "/api/v1/admin/products/*"))
+                        "/api/v1/admin/products", "/api/v1/admin/products/*",
+                        "/api/v1/admin/stock-adjustments/products/*"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
                                 "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info",
                                 "/api/v1/categories", "/api/v1/products", "/api/v1/products/*").permitAll()
+                        .requestMatchers("/api/v1/admin/stock-adjustments/products",
+                                "/api/v1/admin/stock-adjustments/products/*").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*")
                                 .hasAnyRole("PRODUCT_MANAGER", "ADMIN")

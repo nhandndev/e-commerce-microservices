@@ -1,4 +1,4 @@
-package com.example.shopcore.catalog.inventory.dto.request;
+package com.example.shopcore.inventory.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
