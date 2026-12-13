@@ -10,6 +10,7 @@ import javax.crypto.SecretKey;
 
 import com.example.shopcore.auth.dto.response.AuthenticationResponse;
 import com.example.shopcore.auth.entity.User;
+import com.example.shopcore.auth.repository.InvalidatedTokenRepository;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import com.nimbusds.jose.JOSEException;
@@ -30,6 +31,7 @@ public class JwtService {
     public static final Duration REFRESH_TTL = Duration.ofDays(7);
 
     private final SecretKey signingKey;
+    private final InvalidatedTokenRepository invalidatedTokens;
 
     public AuthenticationResponse issuePair(User user) {
         Instant now = Instant.now();
@@ -51,7 +53,33 @@ public class JwtService {
                 .build();
     }
 
+    public JWTClaimsSet readAccessToken(String token) {
+        JWTClaimsSet claims = readToken(token, "access");
+        if (invalidatedTokens.existsById(claims.getJWTID())) {
+            throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+        }
+        return claims;
+    }
+
     public RefreshClaims readRefreshToken(String token) {
+        JWTClaimsSet claims = readToken(token, "refresh");
+        try {
+            String accessId = claims.getStringClaim("access_jti");
+            if (accessId == null) {
+                throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+            }
+            return new RefreshClaims(UUID.fromString(claims.getSubject()), claims.getJWTID(),
+                    accessId, claims.getExpirationTime().toInstant());
+        } catch (ParseException | IllegalArgumentException exception) {
+            throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+        }
+    }
+
+    private JWTClaimsSet readToken(String token, String expectedUse) {
+        if (token == null || token.isBlank()) {
+            throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+        }
+
         try {
             SignedJWT jwt = SignedJWT.parse(token);
             if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())
@@ -60,19 +88,16 @@ public class JwtService {
             }
 
             JWTClaimsSet claims = jwt.getJWTClaimsSet();
-            String accessId = claims.getStringClaim("access_jti");
-            if (!ISSUER.equals(claims.getIssuer()) || !"refresh".equals(claims.getStringClaim("token_use"))
-                    || claims.getSubject() == null || claims.getJWTID() == null || accessId == null
+            if (!ISSUER.equals(claims.getIssuer()) || !expectedUse.equals(claims.getStringClaim("token_use"))
+                    || claims.getSubject() == null || claims.getJWTID() == null
                     || claims.getExpirationTime() == null) {
                 throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
             }
 
-            Instant expiresAt = claims.getExpirationTime().toInstant();
-            if (!expiresAt.isAfter(Instant.now())) {
+            if (!claims.getExpirationTime().toInstant().isAfter(Instant.now())) {
                 throw new AppException(ErrorCode.AUTH_TOKEN_EXPIRED);
             }
-
-            return new RefreshClaims(UUID.fromString(claims.getSubject()), claims.getJWTID(), accessId, expiresAt);
+            return claims;
         } catch (ParseException | JOSEException | IllegalArgumentException exception) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }

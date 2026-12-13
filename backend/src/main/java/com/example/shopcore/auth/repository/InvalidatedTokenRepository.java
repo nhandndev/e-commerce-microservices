@@ -13,6 +13,8 @@ public interface InvalidatedTokenRepository extends JpaRepository<InvalidatedTok
     @Query(value = """
             insert into invalidated_tokens (id, expires_at) values (:id, :expiresAt)
             on conflict (id) do nothing
-            """, nativeQuery = true)
+            """ , nativeQuery = true)
     int invalidate(@Param("id") String id, @Param("expiresAt") Instant expiresAt);
+
+    Boolean existsByIdToken(String token);
 }

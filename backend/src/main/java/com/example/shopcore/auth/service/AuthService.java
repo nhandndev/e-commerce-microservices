@@ -79,12 +79,12 @@ public class AuthService {
         }
 
         JwtService.RefreshClaims old = jwtService.readRefreshToken(token);
-        if (invalidatedTokens.invalidate(old.refreshId(), old.expiresAt()) == 0) {
+        if (invalidatedTokens.invalidate(old.refreshId(),old.expiresAt()) == 0) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
-        }
+        }//insert row = 0 is already have invalidatedToken
 
         User user = userRepository.findById(old.userId())
-                .filter(User::isActive)
+                .filter(User -> User.isActive())
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_TOKEN_INVALID));
 
         invalidatedTokens.invalidate(old.accessId(), old.expiresAt());
