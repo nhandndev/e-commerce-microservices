@@ -36,6 +36,7 @@ public enum ErrorCode {
     AUTH_PASSWORD_MANAGED_BY_KEYCLOAK(
             "AUTH-1008", HttpStatus.BAD_REQUEST, "Change your password through the identity provider."),
     AUTH_INVALID_CREDENTIALS("AUTH-1009", HttpStatus.UNAUTHORIZED, "The login credentials are invalid."),
+    AUTH_INACTIVE("AUTH-1010", HttpStatus.FORBIDDEN, "The Account Is Inactive."),
 
     // Catalog
     PRODUCT_NOT_FOUND("PRD-2001", HttpStatus.NOT_FOUND, "The product was not found."),

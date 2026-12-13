@@ -1,14 +1,16 @@
 package com.example.shopcore.auth.service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 
+import com.example.shopcore.auth.dto.request.LoginRequest;
 import com.example.shopcore.auth.dto.request.RegisterRequest;
+import com.example.shopcore.auth.dto.response.AuthenticationResponse;
 import com.example.shopcore.auth.dto.response.UserResponse;
 import com.example.shopcore.auth.entity.Role;
 import com.example.shopcore.auth.entity.User;
 import com.example.shopcore.auth.enums.RoleName;
+import com.example.shopcore.auth.repository.InvalidatedTokenRepository;
 import com.example.shopcore.auth.repository.RoleRepository;
 import com.example.shopcore.auth.repository.UserRepository;
 import com.example.shopcore.common.exception.AppException;
@@ -24,12 +26,14 @@ public class AuthService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final InvalidatedTokenRepository invalidatedTokens;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
         String email = request.getEmail();
         String username = request.getUsername();
-       
+
         if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.AUTH_EMAIL_EXISTS);
         }
@@ -56,5 +60,34 @@ public class AuthService {
                 .fullName(user.getFullName())
                 .roles(List.of(role.getRoleName()))
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public AuthenticationResponse login(LoginRequest request) {
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new AppException(ErrorCode.AUTH_USER_NOT_FOUND));
+        if(!user.getPasswordHash().equals(passwordEncoder.encode(request.getPassword()))) {
+            throw new AppException(ErrorCode.AUTH_INVALID_CREDENTIALS);
+        }
+        return jwtService.issuePair(user);
+    }
+
+    @Transactional
+    public AuthenticationResponse refresh(String token) {
+        if (token == null || token.isBlank()) {
+            throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+        }
+
+        JwtService.RefreshClaims old = jwtService.readRefreshToken(token);
+        if (invalidatedTokens.invalidate(old.refreshId(), old.expiresAt()) == 0) {
+            throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
+        }
+
+        User user = userRepository.findById(old.userId())
+                .filter(User::isActive)
+                .orElseThrow(() -> new AppException(ErrorCode.AUTH_TOKEN_INVALID));
+
+        invalidatedTokens.invalidate(old.accessId(), old.expiresAt());
+        return jwtService.issuePair(user);
     }
 }
