@@ -2,6 +2,7 @@ package com.example.shopcore.auth.service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.UUID;
 
 import com.example.shopcore.auth.dto.request.LoginRequest;
 import com.example.shopcore.auth.dto.request.RegisterRequest;
@@ -17,6 +18,7 @@ import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +62,23 @@ public class AuthService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .roles(List.of(role.getRoleName()))
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getMe() {
+
+        UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        User user = userRepository.findById(userId)
+                .filter(User ->User.isActive())
+                .orElseThrow(() -> new AppException(ErrorCode.AUTH_TOKEN_INVALID));
+
+        return UserResponse.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .roles(user.getRoles().stream().map(Role::getRoleName).toList())
                 .build();
     }
 

@@ -1,5 +1,7 @@
 package com.example.shopcore.auth.controller;
 
+import java.util.UUID;
+
 import com.example.shopcore.auth.dto.request.LoginRequest;
 import com.example.shopcore.auth.dto.request.RegisterRequest;
 import com.example.shopcore.auth.dto.response.AuthenticationResponse;
@@ -17,7 +19,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +46,16 @@ public class AuthController {
                 .data(authService.register(registerRequest))
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(apiResponse);
+    }
+
+    @GetMapping("/me")
+    public ApiResponse<UserResponse> me() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        UUID userId = UUID.fromString(authentication.getName());
+        return ApiResponse.<UserResponse>builder()
+                .success(true)
+                .data(authService.getMe(userId))
+                .build();
     }
 
     @PostMapping("/login")
