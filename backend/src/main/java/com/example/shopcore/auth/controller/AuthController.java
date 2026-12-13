@@ -47,7 +47,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthenticationResponse>> login(
             @Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request) {
-        // Check Origin when the client sends it. Tools like curl may omit it.
+        // If the request has an Origin, check that we trust it.
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         if (origin != null) {
             requireTrustedOrigin(origin);
@@ -59,8 +59,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthenticationResponse>> refresh(
             @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
             HttpServletRequest request) {
-        // The browser can send the cookie automatically, so require a matching Origin
-        // before passing the refresh token to the service.
+        // Check Origin because the browser can send the cookie on its own.
         if (refreshToken != null) {
             requireTrustedOrigin(request.getHeader(HttpHeaders.ORIGIN));
         }
@@ -68,7 +67,6 @@ public class AuthController {
     }
 
     private void requireTrustedOrigin(String origin) {
-        // An origin must match the configured scheme, host, and port.
         if (!trustedOrigin.equals(origin)) {
             throw new AppException(ErrorCode.FORBIDDEN);
         }
@@ -76,23 +74,45 @@ public class AuthController {
 
     private ResponseEntity<ApiResponse<AuthenticationResponse>> tokenResponse(
             AuthenticationResponse tokens, String message, HttpServletRequest request) {
-        // Set the initial refresh cookie on login and replace it on each successful refresh.
+        // Set a new refresh cookie after login or refresh.
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE, tokens.getRefreshToken())
-                .httpOnly(true) // Keep the refresh token out of JavaScript.
-                .secure(request.isSecure()) // Require HTTPS for the cookie when this request uses HTTPS.
-                .sameSite("Lax") // Keep the cookie off cross-site POST requests.
-                .path("/api/v1/auth") // Scope the cookie to auth routes.
-                .maxAge(JwtService.REFRESH_TTL) // Match the refresh token lifetime.
+                .httpOnly(true) // JavaScript cannot read this cookie.
+                .secure(request.isSecure()) // Set Secure when the request uses HTTPS.
+                .sameSite("Lax") // Skip this cookie on cross-site POST requests.
+                .path("/api/v1/auth") // Send the cookie only to auth routes.
+                .maxAge(JwtService.REFRESH_TTL) // Expire the cookie when the refresh token expires.
                 .build();
 
-        // Return the access token in JSON and the refresh token in Set-Cookie.
+        // Put the access token in JSON and the refresh token in the cookie.
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .header(HttpHeaders.CACHE_CONTROL, "no-store") // Keep token responses out of caches.
+                .header(HttpHeaders.CACHE_CONTROL, "no-store") // Do not cache the token response.
                 .body(ApiResponse.<AuthenticationResponse>builder()
                         .success(true)
                         .message(message)
                         .data(tokens)
                         .build());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken , HttpServletRequest request) {
+        if(refreshToken != null) {
+            requireTrustedOrigin(request.getHeader(HttpHeaders.ORIGIN));
+        }
+        authService.logout(refreshToken);
+        // Use the same name and path as the login cookie.
+        ResponseCookie clearedCookie = ResponseCookie.from(REFRESH_COOKIE, "")
+                .httpOnly(true)
+                .secure(request.isSecure())
+                .sameSite("Lax")
+                .path("/api/v1/auth")
+                .maxAge(0) // Tell the browser to delete the cookie.
+                .build();
+
+        // Return 204 and send the cookie to the browser.
+        return ResponseEntity.noContent()
+                //toString to change from object to String
+                .header(HttpHeaders.SET_COOKIE, clearedCookie.toString())
+                .build();
     }
 }

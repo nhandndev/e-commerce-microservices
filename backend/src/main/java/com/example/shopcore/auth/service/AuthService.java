@@ -15,6 +15,7 @@ import com.example.shopcore.auth.repository.RoleRepository;
 import com.example.shopcore.auth.repository.UserRepository;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -89,5 +90,16 @@ public class AuthService {
 
         invalidatedTokens.invalidate(old.accessId(), old.expiresAt());
         return jwtService.issuePair(user);
+    }
+
+    @Transactional
+    public void logout(String refreshToken) {
+        if(refreshToken == null || refreshToken.isBlank()) {
+            return ;
+        }
+        JwtService.RefreshClaims jwtRefresh = jwtService.readRefreshToken(refreshToken);
+        invalidatedTokens.invalidate(jwtRefresh.accessId(), jwtRefresh.expiresAt());
+        invalidatedTokens.invalidate(jwtRefresh.refreshId(), jwtRefresh.expiresAt());
+        return;
     }
 }
