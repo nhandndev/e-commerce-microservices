@@ -54,6 +54,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*")
                                 .hasAnyRole("PRODUCT_MANAGER", "ADMIN")
+                        .requestMatchers("/api/v1/cart").hasRole("USER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();
