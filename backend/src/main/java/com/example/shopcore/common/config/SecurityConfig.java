@@ -42,7 +42,8 @@ public class SecurityConfig {
                         "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
                         "/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*",
-                        "/api/v1/admin/stock-adjustments/products/*"))
+                        "/api/v1/admin/stock-adjustments/products/*",
+                        "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
@@ -54,7 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*")
                                 .hasAnyRole("PRODUCT_MANAGER", "ADMIN")
-                        .requestMatchers("/api/v1/cart").hasRole("USER")
+                        .requestMatchers("/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*")
+                                .hasRole("USER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

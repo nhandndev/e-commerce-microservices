@@ -28,7 +28,8 @@ public class CartItem {
 
     @Setter
     @Column(nullable = false)
-    private int quantity;
+    @Builder.Default
+    private int quantity = 0;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
