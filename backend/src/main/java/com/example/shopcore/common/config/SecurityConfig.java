@@ -43,6 +43,7 @@ public class SecurityConfig {
                         "/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*",
                         "/api/v1/admin/stock-adjustments/products/*",
+                        "/api/v1/admin/orders/*/status",
                         "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*",
                         "/api/v1/orders/checkout", "/api/v1/orders/*/cancel"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -53,6 +54,8 @@ public class SecurityConfig {
                                 "/api/v1/categories", "/api/v1/products", "/api/v1/products/*").permitAll()
                         .requestMatchers("/api/v1/admin/stock-adjustments/products",
                                 "/api/v1/admin/stock-adjustments/products/*").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/orders", "/api/v1/admin/orders/*",
+                                "/api/v1/admin/orders/*/status").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*")
                                 .hasAnyRole("PRODUCT_MANAGER", "ADMIN")

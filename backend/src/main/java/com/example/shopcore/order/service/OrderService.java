@@ -28,6 +28,7 @@ import com.example.shopcore.order.entity.CheckoutKey;
 import com.example.shopcore.order.entity.Order;
 import com.example.shopcore.order.entity.OrderItem;
 import com.example.shopcore.order.enums.OrderStatus;
+import com.example.shopcore.order.enums.PaymentMethod;
 import com.example.shopcore.order.enums.PaymentStatus;
 import com.example.shopcore.order.repository.CancelledOrderItemRepository;
 import com.example.shopcore.order.repository.CheckoutKeyRepository;
@@ -62,7 +63,7 @@ public class OrderService {
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
-    public PageResponse<OrderSummaryResponse> listCustomerOrders(OrderStatus status, int page, int size) {
+    public PageResponse<OrderSummaryResponse> listUserOrders(OrderStatus status, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -80,13 +81,31 @@ public class OrderService {
             orders = orderRepository.findAllByUserIdAndStatus(userId, status, pageRequest);
         }
 
+        return buildOrderSummaryPage(orders);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderSummaryResponse> listAdminOrders(OrderStatus status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+
+        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        PageRequest pageRequest = PageRequest.of(page, size, sort);
+        if (status == null) {
+            return buildOrderSummaryPage(orderRepository.findAll(pageRequest));
+        }
+        return buildOrderSummaryPage(orderRepository.findAllByStatus(status, pageRequest));
+    }
+
+    private PageResponse<OrderSummaryResponse> buildOrderSummaryPage(Page<Order> orders) {
         List<OrderSummaryResponse> orderSummaryResponses = orders.stream()
                 .map(order -> buildOrderSummaryResponse(order))
                 .toList();
 
         return PageResponse.<OrderSummaryResponse>builder()
-                .page(page)
-                .size(size)
+                .page(orders.getNumber())
+                .size(orders.getSize())
                 .sort("createdAt,desc")
                 .totalPages(orders.getTotalPages())
                 .totalElements(orders.getTotalElements())
@@ -95,16 +114,38 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public OrderDetailResponse getCustomerOrder(UUID orderId) {
-        UUID customerId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
-        Order order = orderRepository.findByIdAndUserId(orderId, customerId)
+    public OrderDetailResponse getUserOrderDetail(UUID orderId) {
+        UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        Order order = orderRepository.findByIdAndUserId(orderId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        
+        return buildOrderDetailResponse(order);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetailResponse getAdminOrderDetail(UUID orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        return buildOrderDetailResponse(order);
+    }
+
+    @Transactional
+    public OrderDetailResponse updateAdminOrderStatus(UUID orderId, OrderStatus status) {
+        Order order = orderRepository.findAndLockOrderById(orderId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        applyAdminOrderStatus(order, status);
+        Order savedOrder = orderRepository.save(order);
+        return buildOrderDetailResponse(savedOrder);
+    }
+
+    private OrderDetailResponse buildOrderDetailResponse(Order order) {
+        // The Cancelled Orders tab uses the same detail API. Read its items from the cancelled items table.
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return buildCancelledOrderDetailResponse(order);
+        }
         List<OrderItemResponse> orderItemResponses = order.getOrderItems().stream()
                 .map(orderItem -> buildOrderItemResponse(orderItem))
                 .toList();
-        return buildOrderDetailResponse(order,orderItemResponses);
-
+        return buildOrderDetailResponse(order, orderItemResponses);
     }
 
     private OrderSummaryResponse buildOrderSummaryResponse(Order order) {
@@ -118,7 +159,7 @@ public class OrderService {
                 .build();
     }
 
-    private OrderDetailResponse buildOrderDetailResponse(Order order , List<OrderItemResponse> orderItemResponse) {
+    private OrderDetailResponse buildOrderDetailResponse(Order order, List<OrderItemResponse> orderItemResponse) {
         return OrderDetailResponse.builder()
                 .orderId(order.getId())
                 .status(order.getStatus())
@@ -156,7 +197,7 @@ public class OrderService {
         List<UUID> cartItemIds = checkoutRequest.getCartItemIds().stream().sorted((a, b) -> a.compareTo(b)).toList();
         List<Object> intentObject = buildIntentObject(cartItemIds, checkoutRequest);
         byte[] intentHash = buildIntentHash(intentObject);
-        Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByCustomerIdAndIdemKey(userId, idempotencyKey);
+        Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByUserIdAndIdemKey(userId, idempotencyKey);
         if (checkoutKey.isPresent()) {
             return replayCheckout(checkoutKey.get(), intentHash, userId);
         }
@@ -199,7 +240,7 @@ public class OrderService {
 
         //Build order
         Order order = Order.builder()
-                .customerId(userId)
+                .userId(userId)
                 .status(OrderStatus.PENDING)
                 .paymentMethod(checkoutRequest.getPaymentMethod())
                 .paymentStatus(PaymentStatus.UNPAID)
@@ -219,7 +260,7 @@ public class OrderService {
 
         //Save New CheckOutKey
         CheckoutKey newCheckoutKey = CheckoutKey.builder()
-                .customerId(userId)
+                .userId(userId)
                 .idemKey(idempotencyKey)
                 .intentHash(intentHash)
                 .orderId(order.getId())
@@ -241,7 +282,7 @@ public class OrderService {
                 .build();
     }
 
-    // Return the old order when the customer retry the same checkout.
+    // Return the old order when the user retries the same checkout.
     private CheckoutResponse replayCheckout(CheckoutKey checkoutKey, byte[] intentHash, UUID userId) {
         if (!Arrays.equals(checkoutKey.getIntentHash(), intentHash)) {
             throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT);
@@ -257,7 +298,7 @@ public class OrderService {
                 .build();
     }
 
-    // Gather the details that define the customer's checkout, including the selected items.
+    // Gather the details that define the user's checkout, including the selected items.
     public List<Object> buildIntentObject(List<UUID> selectedIds, CheckoutRequest checkoutRequest) {
         return List.of(
                 selectedIds,
@@ -310,7 +351,7 @@ public class OrderService {
 
     }
     @Transactional
-    public OrderDetailResponse cancelCustomerOrder(UUID orderId) {
+    public OrderDetailResponse cancelUserOrder(UUID orderId) {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         // Lock the order so another cancel request waits for this one to finish.
         Order order = orderRepository.findAndLockOrderByIdAndUserId(orderId, userId)
@@ -345,6 +386,27 @@ public class OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
         return buildCancelledOrderDetailResponse(order);
+    }
+
+    private void applyAdminOrderStatus(Order order, OrderStatus nextStatus) {
+        OrderStatus[] orderStatuses = {
+                OrderStatus.PENDING,
+                OrderStatus.CONFIRMED,
+                OrderStatus.SHIPPED,
+                OrderStatus.DELIVERED
+        };
+        List<OrderStatus> statusSequence = Arrays.asList(orderStatuses);
+        int currentIndex = statusSequence.indexOf(order.getStatus());
+        int nextIndex = statusSequence.indexOf(nextStatus);
+
+        if (currentIndex < 0 || nextIndex < 0 || nextIndex - currentIndex != 1) {
+            throw new AppException(ErrorCode.CONFLICT);
+        }
+
+        order.setStatus(nextStatus);
+        if (nextStatus == OrderStatus.DELIVERED && order.getPaymentMethod() == PaymentMethod.COD) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+        }
     }
 
     private OrderDetailResponse buildCancelledOrderDetailResponse(Order order) {

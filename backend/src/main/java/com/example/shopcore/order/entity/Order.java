@@ -26,7 +26,7 @@ public class Order {
     private UUID id;
 
     @Column(name = "customer_id", nullable = false, updatable = false)
-    private UUID customerId;
+    private UUID userId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

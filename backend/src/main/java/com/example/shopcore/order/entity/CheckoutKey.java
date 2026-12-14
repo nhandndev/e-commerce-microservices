@@ -20,7 +20,7 @@ public class CheckoutKey {
     private UUID id;
 
     @Column(name = "customer_id", nullable = false)
-    private UUID customerId;
+    private UUID userId;
 
     @Column(name = "idem_key", nullable = false, length = 128)
     private String idemKey;

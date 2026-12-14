@@ -14,19 +14,25 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<Order, UUID> {
-    @Query("select o from Order o where o.customerId = :userId")
+    Page<Order> findAllByStatus(OrderStatus status, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findAndLockOrderById(@Param("id") UUID id);
+
+    @Query("select o from Order o where o.userId = :userId")
     Page<Order> findAllByUserId(@Param("userId") UUID userId, Pageable pageable);
 
-    @Query("select o from Order o where o.customerId = :userId and o.status = :status")
+    @Query("select o from Order o where o.userId = :userId and o.status = :status")
     Page<Order> findAllByUserIdAndStatus(
             @Param("userId") UUID userId, @Param("status") OrderStatus status, Pageable pageable);
 
-    // Find an order only if it belongs to this customer.
-    @Query("select o from Order o where o.id = :id and o.customerId = :userId")
+    // Find an order only if it belongs to this user.
+    @Query("select o from Order o where o.id = :id and o.userId = :userId")
     Optional<Order> findByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select o from Order o where o.id = :id and o.customerId = :userId")
+    @Query("select o from Order o where o.id = :id and o.userId = :userId")
     Optional<Order> findAndLockOrderByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
 
     // Find the order that contains this order item.
