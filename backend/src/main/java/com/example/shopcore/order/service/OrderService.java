@@ -15,10 +15,14 @@ import com.example.shopcore.cart.repository.CartItemRepository;
 import com.example.shopcore.cart.repository.CartRepository;
 import com.example.shopcore.catalog.entity.Product;
 import com.example.shopcore.catalog.repository.ProductRepository;
+import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import com.example.shopcore.order.dto.request.CheckoutRequest;
 import com.example.shopcore.order.dto.response.CheckoutResponse;
+import com.example.shopcore.order.dto.response.OrderDetailResponse;
+import com.example.shopcore.order.dto.response.OrderItemResponse;
+import com.example.shopcore.order.dto.response.OrderSummaryResponse;
 import com.example.shopcore.order.entity.CheckoutKey;
 import com.example.shopcore.order.entity.Order;
 import com.example.shopcore.order.entity.OrderItem;
@@ -33,6 +37,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +57,88 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderSummaryResponse> listCustomerOrders(OrderStatus status, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+
+        UUID userId = UUID.fromString(
+                SecurityContextHolder.getContext().getAuthentication().getName());
+
+        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        PageRequest pageRequest = PageRequest.of(page, size, sort);
+
+        Page<Order> orders;
+        if (status == null) {
+            orders = orderRepository.findAllByUserId(userId, pageRequest);
+        } else {
+            orders = orderRepository.findAllByUserIdAndStatus(userId, status, pageRequest);
+        }
+
+        List<OrderSummaryResponse> orderSummaryResponses = orders.stream()
+                .map(order -> buildOrderSummaryResponse(order))
+                .toList();
+
+        return PageResponse.<OrderSummaryResponse>builder()
+                .page(page)
+                .size(size)
+                .sort("createdAt,desc")
+                .totalPages(orders.getTotalPages())
+                .totalElements(orders.getTotalElements())
+                .content(orderSummaryResponses)
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetailResponse getCustomerOrder(UUID orderId) {
+        UUID customerId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        Order order = orderRepository.findByIdAndUserId(orderId, customerId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+
+        List<OrderItemResponse> orderItemResponses = order.getOrderItems().stream()
+                .map(orderItem -> buildOrderItemResponse(orderItem))
+                .toList();
+        return buildOrderDetailResponse(order,orderItemResponses);
+
+    }
+
+    private OrderSummaryResponse buildOrderSummaryResponse(Order order) {
+        return OrderSummaryResponse.builder()
+                .orderId(order.getId())
+                .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
+                .totalVnd(order.getTotalVnd())
+                .createdAt(order.getCreatedAt())
+                .build();
+    }
+
+    private OrderDetailResponse buildOrderDetailResponse(Order order , List<OrderItemResponse> orderItemResponse) {
+        return OrderDetailResponse.builder()
+                .orderId(order.getId())
+                .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
+                .totalVnd(order.getTotalVnd())
+                .createdAt(order.getCreatedAt())
+                .recipientName(order.getRecipientName())
+                .phone(order.getPhone())
+                .addressLine(order.getAddressLine())
+                .items(orderItemResponse)
+                .build();
+    }
+
+    private OrderItemResponse buildOrderItemResponse(OrderItem orderItem) {
+        return OrderItemResponse.builder()
+                .productId(orderItem.getProductId())
+                .skuSnapshot(orderItem.getSkuSnapshot())
+                .nameSnapshot(orderItem.getNameSnapshot())
+                .unitPriceSnapshotVnd(orderItem.getUnitPriceSnapshotVnd())
+                .quantity(orderItem.getQuantity())
+                .build();
+    }
 
     // Create an order for the selected items or return the order from an earlier attempt.
     @Transactional
@@ -154,7 +243,7 @@ public class OrderService {
         if (!Arrays.equals(checkoutKey.getIntentHash(), intentHash)) {
             throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT);
         }
-        Order order = orderRepository.findByIdAndCustomerId(checkoutKey.getOrderId(), userId)
+        Order order = orderRepository.findByIdAndUserId(checkoutKey.getOrderId(), userId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
         return CheckoutResponse.builder()
                 .orderId(order.getId())

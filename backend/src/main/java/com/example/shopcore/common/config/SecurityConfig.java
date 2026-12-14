@@ -57,6 +57,7 @@ public class SecurityConfig {
                                 .hasAnyRole("PRODUCT_MANAGER", "ADMIN")
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*")
                                 .hasRole("USER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/*").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").hasRole("USER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
