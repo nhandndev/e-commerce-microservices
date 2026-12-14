@@ -11,7 +11,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class ProductRequest {
+public class UpdateAdminProductRequest {
     @NotBlank
     @Size(max = 64)
     private String sku;

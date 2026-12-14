@@ -3,7 +3,8 @@ package com.example.shopcore.catalog.service;
 import java.util.List;
 import java.util.UUID;
 
-import com.example.shopcore.catalog.dto.request.ProductRequest;
+import com.example.shopcore.catalog.dto.request.CreateAdminProductRequest;
+import com.example.shopcore.catalog.dto.request.UpdateAdminProductRequest;
 import com.example.shopcore.catalog.dto.response.AdminProductResponse;
 import com.example.shopcore.catalog.dto.response.ProductResponse;
 import com.example.shopcore.catalog.entity.Category;
@@ -13,10 +14,14 @@ import com.example.shopcore.catalog.repository.ProductRepository;
 import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
+import com.example.shopcore.inventory.entity.StockAdjustment;
+import com.example.shopcore.inventory.repository.StockAdjustmentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final StockAdjustmentRepository stockAdjustmentRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> listActiveProducts(
@@ -42,11 +48,11 @@ public class ProductService {
 
         if (name != null) {
             name = name.strip();
-        }else{
-            name ="";
+        } else {
+            name = "";
         }
 
-        Page<ProductResponse> productResponses = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name,pageRequest)
+        Page<ProductResponse> productResponses = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name, pageRequest)
                 .map(product -> buildProductResponse(product));
         return PageResponse.<ProductResponse>builder()
                 .page(productResponses.getNumber())
@@ -91,21 +97,46 @@ public class ProductService {
     }
 
     @Transactional
-    public Product createAdminProduct(ProductRequest request) {
+    public AdminProductResponse createAdminProduct(CreateAdminProductRequest request) {
+        int initialStock = 0;
+        if (request.getInitialStock() != null) {
+            initialStock = request.getInitialStock();
+        }
+
+        UUID actorId = null;
+        if (initialStock > 0) {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            boolean admin = authentication != null && authentication.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+            if (!admin) {
+                throw new AppException(ErrorCode.FORBIDDEN);
+            }
+            actorId = UUID.fromString(authentication.getName());
+        }
+
         Category category = lockActiveCategory(request.getCategoryId());
-        Product product = new Product();
-        product.setName(request.getName());
+        Product product = new Product(request.getSku().trim());
         product.setCategoryId(category.getId());
         product.setName(request.getName().trim());
         product.setDescription(request.getDescription());
         product.setPriceVnd(request.getPriceVnd());
+        product.setStock(initialStock);
 
         Product savedProduct = productRepository.save(product);
-        return savedProduct;
+        if (initialStock > 0) {
+            StockAdjustment adjustment = StockAdjustment.builder()
+                    .productId(savedProduct.getId())
+                    .delta(initialStock)
+                    .reason("Initial stock")
+                    .actorId(actorId)
+                    .build();
+            stockAdjustmentRepository.save(adjustment);
+        }
+        return buildAdminProductResponse(savedProduct);
     }
 
     @Transactional
-    public Product updateAdminProduct(UUID id, ProductRequest request) {
+    public AdminProductResponse updateAdminProduct(UUID id, UpdateAdminProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         if (!product.getSku().equals(request.getSku().trim())) {
@@ -118,7 +149,8 @@ public class ProductService {
         product.setPriceVnd(request.getPriceVnd());
 
         Product savedProduct = productRepository.save(product);
-        return savedProduct;
+        productRepository.flush();
+        return buildAdminProductResponse(savedProduct);
     }
 
     @Transactional
@@ -127,8 +159,6 @@ public class ProductService {
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         product.setActive(false);
     }
-
-
 
     private Category lockActiveCategory(UUID categoryId) {
         return categoryRepository.findCategoryForUpdate(categoryId)
@@ -148,7 +178,7 @@ public class ProductService {
                 .build();
     }
 
-    public AdminProductResponse buildAdminProductResponse(Product product) {
+    private AdminProductResponse buildAdminProductResponse(Product product) {
         return AdminProductResponse.builder()
                 .id(product.getId())
                 .sku(product.getSku())

@@ -15,6 +15,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Getter
 @NoArgsConstructor
 public class Product {
+    public Product(String sku) {
+        this.sku = sku;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
