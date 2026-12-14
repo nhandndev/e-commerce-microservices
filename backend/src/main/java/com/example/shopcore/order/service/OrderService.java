@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.example.shopcore.auth.repository.UserRepository;
+import com.example.shopcore.cart.dto.request.CartCleanUpRequest;
 import com.example.shopcore.cart.model.Cart;
 import com.example.shopcore.cart.model.CartItem;
 import com.example.shopcore.cart.repository.CartItemRepository;
@@ -30,9 +30,14 @@ import com.example.shopcore.order.repository.OrderRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
 @RequiredArgsConstructor
@@ -43,7 +48,7 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
-    private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
 
     // Create an order for the selected items or return the order from an earlier attempt.
@@ -59,8 +64,6 @@ public class OrderService {
         List<UUID> cartItemIds = checkoutRequest.getCartItemIds().stream().sorted((a, b) -> a.compareTo(b)).toList();
         List<Object> intentObject = buildIntentObject(cartItemIds, checkoutRequest);
         byte[] intentHash = buildIntentHash(intentObject);
-        userRepository.findUserForUpdateById(userId)
-                .orElseThrow(() -> new AppException(ErrorCode.AUTH_USER_NOT_FOUND));
         Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByCustomerIdAndIdemKey(userId, idempotencyKey);
         if (checkoutKey.isPresent()) {
             return replayCheckout(checkoutKey.get(), intentHash, userId);
@@ -116,11 +119,13 @@ public class OrderService {
 
         order = orderRepository.save(order);
 
+        //Order and OrderItem Have Relationship One To Many
         for (OrderItem orderItem : orderItems) {
             orderItem.setOrder(order);
         }
         orderItemRepository.saveAll(orderItems);
 
+        //Save New CheckOutKey
         CheckoutKey newCheckoutKey = CheckoutKey.builder()
                 .customerId(userId)
                 .idemKey(idempotencyKey)
@@ -128,6 +133,12 @@ public class OrderService {
                 .orderId(order.getId())
                 .build();
         checkoutKeyRepository.save(newCheckoutKey);
+
+        //Publish  Clean Cart Event Before CheckOut Commit Transaction
+        CartCleanUpRequest cartCleanUpRequest = CartCleanUpRequest.builder()
+                .orderId(order.getId())
+                .build();
+        eventPublisher.publishEvent(cartCleanUpRequest);
 
         return CheckoutResponse.builder()
                 .orderId(order.getId())
@@ -189,5 +200,21 @@ public class OrderService {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
         return totalVnd;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    private void removePurchasedItems(CartCleanUpRequest cartCleanUpRequest) {
+        UUID userID = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        Order order = orderRepository.findById(cartCleanUpRequest.getOrderId()).orElseThrow(
+                () -> new AppException(ErrorCode.ORDER_NOT_FOUND)
+        );
+        List<OrderItem> orderItems = order.getOrderItems();
+        List<UUID> productIds = orderItems.stream().map(orderItem -> orderItem.getProductId()).toList();
+        Cart cart = cartRepository.findByUserId(userID).orElseThrow(
+                () -> new AppException(ErrorCode.CART_NOT_FOUND)
+        );
+        List<CartItem> purchasedItems = cartItemRepository.findAllByCart_IdAndProductIdIn(cart.getId(), productIds);
+        cartItemRepository.deleteAll(purchasedItems);
+
     }
 }

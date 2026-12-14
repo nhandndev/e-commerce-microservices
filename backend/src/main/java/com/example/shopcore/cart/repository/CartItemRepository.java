@@ -15,6 +15,8 @@ public interface CartItemRepository extends JpaRepository<CartItem, UUID> {
     // Get only the selected items that belong to this cart.
     List<CartItem> findAllByCart_IdAndIdIn(UUID cartId, List<UUID> cartItemIds);
 
+    List<CartItem> findAllByCart_IdAndProductIdIn(UUID cartId, List<UUID> productIds);
+
     boolean existsByCart_Id(UUID cartId);
 
     long deleteAllByCart_Id(UUID cartId);
