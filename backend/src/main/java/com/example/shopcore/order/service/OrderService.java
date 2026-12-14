@@ -1,0 +1,193 @@
+package com.example.shopcore.order.service;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.shopcore.auth.repository.UserRepository;
+import com.example.shopcore.cart.model.Cart;
+import com.example.shopcore.cart.model.CartItem;
+import com.example.shopcore.cart.repository.CartItemRepository;
+import com.example.shopcore.cart.repository.CartRepository;
+import com.example.shopcore.catalog.entity.Product;
+import com.example.shopcore.catalog.repository.ProductRepository;
+import com.example.shopcore.common.exception.AppException;
+import com.example.shopcore.common.exception.ErrorCode;
+import com.example.shopcore.order.dto.request.CheckoutRequest;
+import com.example.shopcore.order.dto.response.CheckoutResponse;
+import com.example.shopcore.order.entity.CheckoutKey;
+import com.example.shopcore.order.entity.Order;
+import com.example.shopcore.order.entity.OrderItem;
+import com.example.shopcore.order.enums.OrderStatus;
+import com.example.shopcore.order.enums.PaymentStatus;
+import com.example.shopcore.order.repository.CheckoutKeyRepository;
+import com.example.shopcore.order.repository.OrderItemRepository;
+import com.example.shopcore.order.repository.OrderRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final CheckoutKeyRepository checkoutKeyRepository;
+    private final CartRepository cartRepository;
+    private final CartItemRepository cartItemRepository;
+    private final ProductRepository productRepository;
+    private final UserRepository userRepository;
+    private final ObjectMapper objectMapper;
+
+    // Create an order for the selected items or return the order from an earlier attempt.
+    @Transactional
+    public CheckoutResponse checkout(String idempotencyKey, CheckoutRequest checkoutRequest) {
+        //check valid IdempotencyKey
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+
+        //Normalize cartItemIds
+        UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        List<UUID> cartItemIds = checkoutRequest.getCartItemIds().stream().sorted((a, b) -> a.compareTo(b)).toList();
+        List<Object> intentObject = buildIntentObject(cartItemIds, checkoutRequest);
+        byte[] intentHash = buildIntentHash(intentObject);
+        userRepository.findUserForUpdateById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.AUTH_USER_NOT_FOUND));
+        Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByCustomerIdAndIdemKey(userId, idempotencyKey);
+        if (checkoutKey.isPresent()) {
+            return replayCheckout(checkoutKey.get(), intentHash, userId);
+        }
+
+        //find cartItems belong to this user
+        Cart cart = cartRepository.findCartForUpdateByUserId(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.EMPTY_CART));
+        if (!cart.getVersion().equals(checkoutRequest.getCartVersion())) {
+            throw new AppException(ErrorCode.CART_CHANGED);
+        }
+        List<CartItem> cartItems = cartItemRepository.findAllByCart_IdAndIdIn(cart.getId(), cartItemIds);
+        if (cartItems.size() != cartItemIds.size()) {
+            if (cartItems.isEmpty() && !cartItemRepository.existsByCart_Id(cart.getId())) {
+                throw new AppException(ErrorCode.EMPTY_CART);
+            }
+            throw new AppException(ErrorCode.NOT_FOUND);
+        }
+
+        //Add item to orderItems
+        List<OrderItem> orderItems = new ArrayList<>();
+        for (CartItem cartItem : cartItems) {
+            Product product = productRepository.findByIdAndActiveTrue(cartItem.getProductId())
+                    .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
+            if (product.getStock() < cartItem.getQuantity()) {
+                throw new AppException(ErrorCode.STOCK_INSUFFICIENT);
+            }
+            OrderItem orderItem = OrderItem.builder()
+                    .productId(product.getId())
+                    .skuSnapshot(product.getSku())
+                    .nameSnapshot(product.getName())
+                    .unitPriceSnapshotVnd(product.getPriceVnd())
+                    .quantity(cartItem.getQuantity())
+                    .build();
+            orderItems.add(orderItem);
+            product.setStock(product.getStock() - cartItem.getQuantity());
+            productRepository.save(product);
+        }
+        //Total vnd
+        Long totalVnd = calculateTotalVnd(orderItems);
+
+        //Build order
+        Order order = Order.builder()
+                .customerId(userId)
+                .status(OrderStatus.PENDING)
+                .paymentMethod(checkoutRequest.getPaymentMethod())
+                .paymentStatus(PaymentStatus.UNPAID)
+                .totalVnd(totalVnd)
+                .recipientName(checkoutRequest.getRecipientName().trim())
+                .phone(checkoutRequest.getPhone().trim())
+                .addressLine(checkoutRequest.getAddressLine().trim())
+                .build();
+
+        order = orderRepository.save(order);
+
+        for (OrderItem orderItem : orderItems) {
+            orderItem.setOrder(order);
+        }
+        orderItemRepository.saveAll(orderItems);
+
+        CheckoutKey newCheckoutKey = CheckoutKey.builder()
+                .customerId(userId)
+                .idemKey(idempotencyKey)
+                .intentHash(intentHash)
+                .orderId(order.getId())
+                .build();
+        checkoutKeyRepository.save(newCheckoutKey);
+
+        return CheckoutResponse.builder()
+                .orderId(order.getId())
+                .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
+                .totalVnd(order.getTotalVnd())
+                .build();
+    }
+
+    // Return the old order when the customer retry the same checkout.
+    private CheckoutResponse replayCheckout(CheckoutKey checkoutKey, byte[] intentHash, UUID userId) {
+        if (!Arrays.equals(checkoutKey.getIntentHash(), intentHash)) {
+            throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+        Order order = orderRepository.findByIdAndCustomerId(checkoutKey.getOrderId(), userId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+        return CheckoutResponse.builder()
+                .orderId(order.getId())
+                .status(order.getStatus())
+                .paymentMethod(order.getPaymentMethod())
+                .paymentStatus(order.getPaymentStatus())
+                .totalVnd(order.getTotalVnd())
+                .build();
+    }
+
+    // Gather the details that define the customer's checkout, including the selected items.
+    public List<Object> buildIntentObject(List<UUID> selectedIds, CheckoutRequest checkoutRequest) {
+        return List.of(
+                selectedIds,
+                checkoutRequest.getCartVersion(),
+                checkoutRequest.getRecipientName().trim(),
+                checkoutRequest.getPhone().trim(),
+                checkoutRequest.getAddressLine().trim(),
+                checkoutRequest.getPaymentMethod().name()
+        );
+    }
+
+    // Give checkout retries a fingerprint so we can tell whether the request changed.
+    public byte[] buildIntentHash(List<Object> intentObject) {
+        try {
+            byte[] json = objectMapper.writeValueAsBytes(intentObject);
+            return MessageDigest.getInstance("SHA-256").digest(json);
+        } catch (JsonProcessingException | NoSuchAlgorithmException exception) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+
+    private long calculateTotalVnd(List<OrderItem> orderItems) {
+        long totalVnd = 0L;
+        try {
+            for (OrderItem orderItem : orderItems) {
+                long lineTotal = Math.multiplyExact(orderItem.getUnitPriceSnapshotVnd(),
+                        (long) orderItem.getQuantity());
+                totalVnd = Math.addExact(totalVnd, lineTotal);
+            }
+        } catch (ArithmeticException exception) {
+            throw new AppException(ErrorCode.BAD_REQUEST);
+        }
+        return totalVnd;
+    }
+}
