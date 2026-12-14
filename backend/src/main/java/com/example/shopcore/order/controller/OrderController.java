@@ -51,6 +51,17 @@ public class OrderController {
         return ResponseEntity.ok(apiResponse);
     }
 
+    @PostMapping("/api/v1/orders/{id}/cancel")
+    public ResponseEntity<ApiResponse<OrderDetailResponse>> cancelCustomerOrder(@PathVariable UUID id) {
+        OrderDetailResponse order = orderService.cancelCustomerOrder(id);
+        ApiResponse<OrderDetailResponse> apiResponse = ApiResponse.<OrderDetailResponse>builder()
+                .success(true)
+                .message("Order cancelled.")
+                .data(order)
+                .build();
+        return ResponseEntity.ok(apiResponse);
+    }
+
     @PostMapping("/api/v1/orders/checkout")
     public ResponseEntity<ApiResponse<CheckoutResponse>> checkout(
             @RequestHeader("Idempotency-Key") String idempotencyKey,

@@ -23,11 +23,13 @@ import com.example.shopcore.order.dto.response.CheckoutResponse;
 import com.example.shopcore.order.dto.response.OrderDetailResponse;
 import com.example.shopcore.order.dto.response.OrderItemResponse;
 import com.example.shopcore.order.dto.response.OrderSummaryResponse;
+import com.example.shopcore.order.entity.CancelledOrderItem;
 import com.example.shopcore.order.entity.CheckoutKey;
 import com.example.shopcore.order.entity.Order;
 import com.example.shopcore.order.entity.OrderItem;
 import com.example.shopcore.order.enums.OrderStatus;
 import com.example.shopcore.order.enums.PaymentStatus;
+import com.example.shopcore.order.repository.CancelledOrderItemRepository;
 import com.example.shopcore.order.repository.CheckoutKeyRepository;
 import com.example.shopcore.order.repository.OrderItemRepository;
 import com.example.shopcore.order.repository.OrderRepository;
@@ -55,6 +57,7 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
+    private final CancelledOrderItemRepository cancelledOrderItemRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
 
@@ -96,7 +99,7 @@ public class OrderService {
         UUID customerId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         Order order = orderRepository.findByIdAndUserId(orderId, customerId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-
+        
         List<OrderItemResponse> orderItemResponses = order.getOrderItems().stream()
                 .map(orderItem -> buildOrderItemResponse(orderItem))
                 .toList();
@@ -132,7 +135,7 @@ public class OrderService {
 
     private OrderItemResponse buildOrderItemResponse(OrderItem orderItem) {
         return OrderItemResponse.builder()
-                .productId(orderItem.getProductId())
+                .productId(orderItem.getProduct().getId())
                 .skuSnapshot(orderItem.getSkuSnapshot())
                 .nameSnapshot(orderItem.getNameSnapshot())
                 .unitPriceSnapshotVnd(orderItem.getUnitPriceSnapshotVnd())
@@ -181,7 +184,7 @@ public class OrderService {
                 throw new AppException(ErrorCode.STOCK_INSUFFICIENT);
             }
             OrderItem orderItem = OrderItem.builder()
-                    .productId(product.getId())
+                    .product(product)
                     .skuSnapshot(product.getSku())
                     .nameSnapshot(product.getName())
                     .unitPriceSnapshotVnd(product.getPriceVnd())
@@ -298,12 +301,74 @@ public class OrderService {
                 () -> new AppException(ErrorCode.ORDER_NOT_FOUND)
         );
         List<OrderItem> orderItems = order.getOrderItems();
-        List<UUID> productIds = orderItems.stream().map(orderItem -> orderItem.getProductId()).toList();
+        List<UUID> productIds = orderItems.stream().map(orderItem -> orderItem.getProduct().getId()).toList();
         Cart cart = cartRepository.findByUserId(userID).orElseThrow(
                 () -> new AppException(ErrorCode.CART_NOT_FOUND)
         );
         List<CartItem> purchasedItems = cartItemRepository.findAllByCart_IdAndProductIdIn(cart.getId(), productIds);
         cartItemRepository.deleteAll(purchasedItems);
 
+    }
+    @Transactional
+    public OrderDetailResponse cancelCustomerOrder(UUID orderId) {
+        UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        // Lock the order so another cancel request waits for this one to finish.
+        Order order = orderRepository.findAndLockOrderByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
+
+        // Return the cancelled order without restoring stock again.
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return buildCancelledOrderDetailResponse(order);
+        }
+        if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new AppException(ErrorCode.ORDER_NOT_CANCELLABLE);
+        }
+
+        List<OrderItem> orderItems = orderItemRepository.findAllByOrder_Id(orderId);
+        List<CancelledOrderItem> cancelledOrderItems = orderItems.stream()
+                .map(orderItem -> buildCancelledOrderItem(orderId, orderItem))
+                .toList();
+
+        for (OrderItem orderItem : orderItems) {
+            Product product = orderItem.getProduct();
+            long newStock = (long) product.getStock() + orderItem.getQuantity();
+            if (newStock > Integer.MAX_VALUE) {
+                throw new AppException(ErrorCode.CONFLICT);
+            }
+
+            product.setStock((int) newStock);
+            productRepository.save(product);
+        }
+
+        cancelledOrderItemRepository.saveAll(cancelledOrderItems);
+        orderItemRepository.deleteAll(orderItems);
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        return buildCancelledOrderDetailResponse(order);
+    }
+
+    private OrderDetailResponse buildCancelledOrderDetailResponse(Order order) {
+        List<OrderItemResponse> items = cancelledOrderItemRepository.findAllBySourceOrderId(order.getId())
+                .stream()
+                .map(item -> OrderItemResponse.builder()
+                        .productId(item.getProductId())
+                        .skuSnapshot(item.getSkuSnapshot())
+                        .nameSnapshot(item.getNameSnapshot())
+                        .unitPriceSnapshotVnd(item.getUnitPriceSnapshotVnd())
+                        .quantity(item.getQuantity())
+                        .build())
+                .toList();
+        return buildOrderDetailResponse(order, items);
+    }
+
+    private CancelledOrderItem buildCancelledOrderItem(UUID orderId, OrderItem orderItem) {
+        return CancelledOrderItem.builder()
+                .sourceOrderId(orderId)
+                .productId(orderItem.getProduct().getId())
+                .skuSnapshot(orderItem.getSkuSnapshot())
+                .nameSnapshot(orderItem.getNameSnapshot())
+                .unitPriceSnapshotVnd(orderItem.getUnitPriceSnapshotVnd())
+                .quantity(orderItem.getQuantity())
+                .build();
     }
 }

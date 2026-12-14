@@ -16,6 +16,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Entity
 @Table(name = "orders")
 @Getter
+@Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

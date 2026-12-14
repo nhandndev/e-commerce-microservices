@@ -2,6 +2,7 @@ package com.example.shopcore.order.entity;
 
 import java.util.UUID;
 
+import com.example.shopcore.catalog.entity.Product;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -21,8 +22,9 @@ public class OrderItem {
     @JoinColumn(name = "order_id", nullable = false, updatable = false)
     private Order order;
 
-    @Column(name = "product_id", nullable = false, updatable = false)
-    private UUID productId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "product_id", nullable = false, updatable = false)
+    private Product product;
 
     @Column(name = "sku_snapshot", nullable = false, length = 64, updatable = false)
     private String skuSnapshot;

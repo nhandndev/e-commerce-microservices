@@ -43,7 +43,8 @@ public class SecurityConfig {
                         "/api/v1/admin/categories", "/api/v1/admin/categories/*",
                         "/api/v1/admin/products", "/api/v1/admin/products/*",
                         "/api/v1/admin/stock-adjustments/products/*",
-                        "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*", "/api/v1/orders/checkout"))
+                        "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*",
+                        "/api/v1/orders/checkout", "/api/v1/orders/*/cancel"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
@@ -58,7 +59,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*")
                                 .hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/*").hasRole("USER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").hasRole("USER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout", "/api/v1/orders/*/cancel")
+                                .hasRole("USER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

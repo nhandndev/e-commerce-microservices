@@ -50,6 +50,7 @@ public enum ErrorCode {
     // Order and cart
     ORDER_NOT_FOUND("ORD-4001", HttpStatus.NOT_FOUND, "The order was not found."),
     CART_NOT_FOUND("ORD-4002", HttpStatus.NOT_FOUND, "The cart was not found."),
+    ORDER_NOT_CANCELLABLE("ORD-4003", HttpStatus.CONFLICT, "The order cannot be cancelled in its current status."),
     CART_CHANGED("CART_CHANGED", HttpStatus.CONFLICT, "Your cart has changed. Review it before checking out."),
     EMPTY_CART("EMPTY_CART", HttpStatus.CONFLICT, "Your cart is empty."),
     IDEMPOTENCY_CONFLICT(
