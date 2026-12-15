@@ -57,6 +57,29 @@ Profile `local` tạo các tài khoản dưới đây nếu chưa có. Đăng nh
 | USER | user | `user@shopcore.test` | `user@123` |
 | ADMIN | admin | `admin@shopcore.test` | `admin@123` |
 
+## Chạy test backend
+
+Dùng JDK 21. Chạy từ thư mục `backend/`.
+
+```bash
+# Unit test và MVC slice, có thể chạy khi Docker đang tắt
+./mvnw -Dtest=AuthServiceTest,InventoryServiceTest,CategoryControllerTest test
+
+# Toàn bộ suite, bật Docker Desktop trước
+./mvnw clean test
+```
+
+| Lớp test | Phạm vi |
+| --- | --- |
+| Unit test | Mockito kiểm tra Auth từ chối mật khẩu sai và Inventory từ chối trừ quá số lượng còn lại. |
+| MVC slice | `@WebMvcTest` kiểm tra JSON, Bean Validation và Problem Details với service giả lập. |
+| JPA slice | `@DataJpaTest` chạy query và kiểm tra unique index trên PostgreSQL được Flyway tạo schema. |
+| Integration test | `@SpringBootTest` gửi HTTP thật để kiểm tra health, seed, đăng nhập, quyền truy cập và checkout. Testcontainers cấp PostgreSQL và Redis riêng cho test. |
+
+**Lần chạy ngày 15/12/2026** · 9/10 test qua. Ca checkout còn lỗi ở bước dọn giỏ. Sản phẩm đã mua vẫn xuất hiện cùng sản phẩm chưa mua. Replay trả về cùng đơn, tồn kho chỉ trừ một lần và chỉ có một thông báo. [Log Maven](docs/evidence/backend-tests.log)
+
+Chi tiết kết quả Maven nằm trong `backend/target/surefire-reports/`. Các ca đồng thời có kịch bản và log riêng bên dưới.
+
 ## Kết quả kiểm chứng
 
 Các log dưới đây là trích đoạn từ lần chạy Lab trên PostgreSQL tạm với dữ liệu demo. Ca Inventory và Cart dùng trigger tạm trong Lab để hai request chồng nhau. Đọc dòng trạng thái HTTP của hai request rồi đối chiếu dữ liệu trước và sau.

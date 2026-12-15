@@ -1,0 +1,173 @@
+package com.example.shopcore;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("local")
+@Testcontainers
+class ShopcoreIntegrationTest {
+
+    private static final String JWT_SECRET = createSigningKey();
+
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17.12-alpine");
+
+    @Container
+    static final GenericContainer<?> redis = new GenericContainer<>("redis:7.4.12-alpine")
+            .withExposedPorts(6379);
+
+    @DynamicPropertySource
+    static void configureTestServices(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("redis.host", redis::getHost);
+        registry.add("redis.port", redis::getFirstMappedPort);
+        registry.add("SHOPCORE_JWT_SECRET", () -> JWT_SECRET);
+    }
+
+
+    @Autowired
+    private TestRestTemplate client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private static String createSigningKey() {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        return Base64.getEncoder().encodeToString(key);
+    }
+
+    @Test
+    void healthReturnsUp() {
+        var response = client.getForEntity("/actuator/health", JsonNode.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().path("status").asText()).isEqualTo("UP");
+    }
+
+    @Test
+    void infoEndpointIsNotExposed() {
+        var response = client.getForEntity("/actuator/info", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void seededUserCanOpenCartButOnlyAdminCanListAdminOrders() {
+        assertThat(client.getForEntity("/api/v1/cart", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        HttpEntity<Void> user = login("user@shopcore.test", "user@123");
+        assertThat(client.exchange("/api/v1/cart", HttpMethod.GET, user, JsonNode.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(client.exchange("/api/v1/admin/orders", HttpMethod.GET, user, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        HttpEntity<Void> admin = login("admin@shopcore.test", "admin@123");
+        assertThat(client.exchange("/api/v1/admin/orders", HttpMethod.GET, admin, JsonNode.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void checkoutRemovesOnlyPurchasedItemsAndReplayKeepsTheSameOrder() {
+        UUID categoryId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID unselectedProductId = UUID.randomUUID();
+        jdbc.update("insert into categories (id, name) values (?, ?)", categoryId, "Checkout test");
+        jdbc.update("""
+                insert into products (id, category_id, sku, name, price_vnd, stock)
+                values (?, ?, ?, ?, ?, ?)
+                """, productId, categoryId, "TEST-CHECKOUT", "Test keyboard", 125_000, 3);
+
+        jdbc.update("""
+                insert into products (id, category_id, sku, name, price_vnd, stock)
+                values (?, ?, ?, ?, ?, ?)
+                """, unselectedProductId, categoryId, "TEST-UNSELECTED", "Test mouse", 30_000, 3);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.addAll(login("user@shopcore.test", "user@123").getHeaders());
+        var addItem = client.postForEntity("/api/v1/cart/items",
+                new HttpEntity<>(Map.of("productId", productId, "quantity", 2), headers), JsonNode.class);
+        assertThat(addItem.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String itemId = addItem.getBody().path("data").path("id").asText();
+
+        var addUnselected = client.postForEntity("/api/v1/cart/items",
+                new HttpEntity<>(Map.of("productId", unselectedProductId, "quantity", 1), headers), JsonNode.class);
+        assertThat(addUnselected.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        var cart = client.exchange("/api/v1/cart", HttpMethod.GET, new HttpEntity<Void>(headers), JsonNode.class);
+        assertThat(cart.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        headers.set("Idempotency-Key", UUID.randomUUID().toString());
+        var request = new HttpEntity<>(Map.of(
+                "cartItemIds", List.of(itemId),
+                "cartVersion", cart.getBody().path("data").path("version").asLong(),
+                "recipientName", "Demo User",
+                "phone", "0900000000",
+                "addressLine", "Demo address",
+                "paymentMethod", "COD"), headers);
+
+        var first = client.postForEntity("/api/v1/orders/checkout", request, JsonNode.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String orderId = first.getBody().path("data").path("orderId").asText();
+        assertThat(orderId).isNotBlank();
+        assertThat(first.getBody().path("data").path("totalVnd").asLong()).isEqualTo(250_000);
+
+        var replay = client.postForEntity("/api/v1/orders/checkout", request, JsonNode.class);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getBody().path("data").path("orderId").asText()).isEqualTo(orderId);
+        assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class, productId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from notifications where order_id = ?",
+                Integer.class, UUID.fromString(orderId))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class,
+                unselectedProductId)).isEqualTo(3);
+
+        var cartAfterCheckout = client.exchange("/api/v1/cart", HttpMethod.GET,
+                new HttpEntity<Void>(headers), JsonNode.class);
+        assertThat(cartAfterCheckout.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cartAfterCheckout.getBody().at("/data/items").findValuesAsText("productId"))
+                .as("products remaining in the cart after checkout")
+                .containsExactly(unselectedProductId.toString());
+    }
+
+    private HttpEntity<Void> login(String email, String password) {
+        var response = client.postForEntity("/api/v1/auth/login",
+                Map.of("email", email, "password", password), JsonNode.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        String accessToken = response.getBody().path("data").path("accessToken").asText();
+        assertThat(accessToken).isNotBlank();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(accessToken);
+        return new HttpEntity<>(headers);
+    }
+}

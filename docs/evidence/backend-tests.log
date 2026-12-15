@@ -1,0 +1,16 @@
+Shopcore backend | 2026-12-15 | JDK 21
+Command (from backend): ./mvnw -o test
+Integration test dependencies: temporary PostgreSQL and Redis via Testcontainers
+Maven summary excerpt
+
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.978 s -- in com.example.shopcore.auth.service.AuthServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.884 s -- in com.example.shopcore.catalog.repository.CategoryRepositoryTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.752 s -- in com.example.shopcore.catalog.controller.CategoryControllerTest
+[ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 5.960 s <<< FAILURE! -- in com.example.shopcore.ShopcoreIntegrationTest
+[ERROR] com.example.shopcore.ShopcoreIntegrationTest.checkoutRemovesOnlyPurchasedItemsAndReplayKeepsTheSameOrder -- Time elapsed: 0.697 s <<< FAILURE!
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.131 s -- in com.example.shopcore.inventory.service.InventoryServiceTest
+[ERROR] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+
+Checkout assertion: expected only the unselected product in the cart.
+Observed: both the purchased product and the unselected product remained.
