@@ -62,6 +62,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*")
                                 .hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/*").hasRole("USER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/notifications").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout", "/api/v1/orders/*/cancel")
                                 .hasRole("USER")
                         .anyRequest().authenticated())
