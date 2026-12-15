@@ -1,5 +1,6 @@
 package com.example.shopcore.catalog.service;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import com.example.shopcore.catalog.dto.response.AdminProductResponse;
 import com.example.shopcore.catalog.dto.response.ProductResponse;
 import com.example.shopcore.catalog.entity.Category;
 import com.example.shopcore.catalog.entity.Product;
+import com.example.shopcore.catalog.event.ProductChangedEvent;
 import com.example.shopcore.catalog.repository.CategoryRepository;
 import com.example.shopcore.catalog.repository.ProductRepository;
 import com.example.shopcore.common.api.PageResponse;
@@ -16,21 +18,34 @@ import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import com.example.shopcore.inventory.entity.StockAdjustment;
 import com.example.shopcore.inventory.repository.StockAdjustmentRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductService {
+    private static final String PRODUCT_DETAIL_CACHE_PREFIX = "shopcore:catalog:product:";
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final StockAdjustmentRepository stockAdjustmentRepository;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> listActiveProducts(
@@ -79,9 +94,23 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductResponse getActiveProductDetail(UUID productId) {
-        return productRepository.findByIdAndActiveTrue(productId)
-                .map(product -> buildProductResponse(product))
-                .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
+        String productDetailKey = PRODUCT_DETAIL_CACHE_PREFIX + productId;
+        String cachedProductDetail = stringRedisTemplate.opsForValue().get(productDetailKey);
+        try {
+            if (cachedProductDetail != null) {
+                return objectMapper.readValue(cachedProductDetail, ProductResponse.class);
+            }
+            Product product = productRepository.findByIdAndActiveTrue(productId)
+                    .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
+            ProductResponse productResponse = buildProductResponse(product);
+            String jsonProductResponse = objectMapper.writeValueAsString(productResponse);
+            stringRedisTemplate.opsForValue().set(productDetailKey, jsonProductResponse , Duration.ofSeconds(60));
+            return productResponse;
+
+        } catch (JsonProcessingException exception) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+
+        }
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +145,7 @@ public class ProductService {
             actorId = UUID.fromString(authentication.getName());
         }
 
-        Category category = lockActiveCategory(request.getCategoryId());
+        Category category = getActiveCategoryWithWriteLock(request.getCategoryId());
         Product product = new Product(request.getSku().trim());
         product.setCategoryId(category.getId());
         product.setName(request.getName().trim());
@@ -144,7 +173,7 @@ public class ProductService {
         if (!product.getSku().equals(request.getSku().trim())) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
-        Category category = lockActiveCategory(request.getCategoryId());
+        Category category = getActiveCategoryWithWriteLock(request.getCategoryId());
         product.setCategoryId(category.getId());
         product.setName(request.getName().trim());
         product.setDescription(request.getDescription());
@@ -152,6 +181,7 @@ public class ProductService {
 
         Product savedProduct = productRepository.save(product);
         productRepository.flush();
+        eventPublisher.publishEvent(new ProductChangedEvent(savedProduct.getId()));
         return buildAdminProductResponse(savedProduct);
     }
 
@@ -161,10 +191,22 @@ public class ProductService {
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         product.setActive(false);
         productRepository.save(product);
+        eventPublisher.publishEvent(new ProductChangedEvent(product.getId()));
     }
 
-    private Category lockActiveCategory(UUID categoryId) {
-        return categoryRepository.findCategoryForUpdate(categoryId)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void deleteProductDetailCacheAfterCommit(ProductChangedEvent event) {
+
+        try {
+            stringRedisTemplate.delete(PRODUCT_DETAIL_CACHE_PREFIX + event.getProductId());
+        } catch (DataAccessException exception) {
+            log.warn("Could not evict product detail cache for {}. The key will expire.",
+                    event.getProductId(), exception);
+        }
+    }
+
+    private Category getActiveCategoryWithWriteLock(UUID categoryId) {
+        return categoryRepository.findCategoryByIdWithWriteLock(categoryId)
                 .filter(category -> category.isActive())
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
     }

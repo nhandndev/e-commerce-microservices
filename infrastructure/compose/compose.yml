@@ -29,7 +29,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  redisinsight:
+    image: redis/redisinsight:latest
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight-data:/data
 
 volumes:
   postgres-data:
   redis-data:
+  redisinsight-data:
