@@ -19,6 +19,8 @@ import com.example.shopcore.catalog.repository.ProductRepository;
 import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
+import com.example.shopcore.notification.enums.NotificationType;
+import com.example.shopcore.notification.service.NotificationService;
 import com.example.shopcore.order.dto.request.CheckoutRequest;
 import com.example.shopcore.order.dto.response.CheckoutResponse;
 import com.example.shopcore.order.dto.response.OrderDetailResponse;
@@ -62,6 +64,7 @@ public class OrderService {
     private final CancelledOrderItemRepository cancelledOrderItemRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public PageResponse<OrderSummaryResponse> listUserOrders(OrderStatus status, int page, int size) {
@@ -268,6 +271,7 @@ public class OrderService {
                 .orderId(order.getId())
                 .build();
         checkoutKeyRepository.save(newCheckoutKey);
+        notificationService.saveOrderNotification(userId, order.getId(), NotificationType.ORDER_CREATED);
 
         //Publish  Clean Cart Event Before CheckOut Commit Transaction
         CheckoutCartCleanupEvent checkoutCartCleanupEvent = CheckoutCartCleanupEvent.builder()
@@ -388,6 +392,7 @@ public class OrderService {
         orderItemRepository.deleteAll(orderItems);
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
+        notificationService.saveOrderNotification(userId, orderId, NotificationType.ORDER_CANCELLED);
         return buildCancelledOrderDetailResponse(order);
     }
 
