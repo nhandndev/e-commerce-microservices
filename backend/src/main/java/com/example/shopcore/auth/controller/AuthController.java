@@ -32,6 +32,7 @@ public class AuthController {
 
     private final AuthService authService;
 
+    // Set shopcore.auth.origin to the frontend origin, including its scheme and port.
     @Value("${shopcore.auth.origin:http://localhost:8080}")
     private String trustedOrigin;
 
@@ -77,6 +78,7 @@ public class AuthController {
     }
 
     private void requireTrustedOrigin(String origin) {
+        // Reject missing or unexpected origins when this check is required.
         if (!trustedOrigin.equals(origin)) {
             throw new AppException(ErrorCode.FORBIDDEN);
         }
@@ -106,6 +108,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken, HttpServletRequest request) {
+        // The browser can send the refresh cookie on its own, so check Origin.
         if (refreshToken != null) {
             requireTrustedOrigin(request.getHeader(HttpHeaders.ORIGIN));
         }
