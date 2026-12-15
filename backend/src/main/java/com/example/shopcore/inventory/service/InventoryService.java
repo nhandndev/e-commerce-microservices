@@ -3,6 +3,7 @@ package com.example.shopcore.inventory.service;
 import java.util.UUID;
 
 import com.example.shopcore.catalog.entity.Product;
+import com.example.shopcore.catalog.event.ProductChangedEvent;
 import com.example.shopcore.inventory.dto.request.StockAdjustmentRequest;
 import com.example.shopcore.inventory.dto.response.StockAdjustmentResponse;
 import com.example.shopcore.inventory.dto.response.StockResultResponse;
@@ -13,6 +14,7 @@ import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InventoryService {
     private final ProductRepository productRepository;
     private final StockAdjustmentRepository stockAdjustmentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public StockResultResponse adjustStock(UUID productId, StockAdjustmentRequest request) {
@@ -50,6 +53,7 @@ public class InventoryService {
                 .actorId(actorId)
                 .build();
         stockAdjustment = stockAdjustmentRepository.save(stockAdjustment);
+        eventPublisher.publishEvent(new ProductChangedEvent(product.getId()));
         return StockResultResponse.builder()
                 .productId(product.getId())
                 .stock(product.getStock())
