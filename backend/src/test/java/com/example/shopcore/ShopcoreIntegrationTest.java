@@ -140,6 +140,13 @@ class ShopcoreIntegrationTest {
         assertThat(orderId).isNotBlank();
         assertThat(first.getBody().path("data").path("totalVnd").asLong()).isEqualTo(250_000);
 
+        var cartAfterCheckout = client.exchange("/api/v1/cart", HttpMethod.GET,
+                new HttpEntity<Void>(headers), JsonNode.class);
+        assertThat(cartAfterCheckout.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cartAfterCheckout.getBody().at("/data/items").findValuesAsText("productId"))
+                .as("products remaining in the cart after checkout")
+                .containsExactly(unselectedProductId.toString());
+
         var replay = client.postForEntity("/api/v1/orders/checkout", request, JsonNode.class);
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replay.getBody().path("data").path("orderId").asText()).isEqualTo(orderId);
@@ -150,12 +157,10 @@ class ShopcoreIntegrationTest {
         assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class,
                 unselectedProductId)).isEqualTo(3);
 
-        var cartAfterCheckout = client.exchange("/api/v1/cart", HttpMethod.GET,
+        var cartAfterReplay = client.exchange("/api/v1/cart", HttpMethod.GET,
                 new HttpEntity<Void>(headers), JsonNode.class);
-        assertThat(cartAfterCheckout.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cartAfterCheckout.getBody().at("/data/items").findValuesAsText("productId"))
-                .as("products remaining in the cart after checkout")
-                .containsExactly(unselectedProductId.toString());
+        assertThat(cartAfterReplay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cartAfterReplay.getBody().path("data")).isEqualTo(cartAfterCheckout.getBody().path("data"));
     }
 
     private HttpEntity<Void> login(String email, String password) {

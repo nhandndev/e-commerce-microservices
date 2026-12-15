@@ -1,42 +1,97 @@
 # Shopcore
 
-Shopcore là backend thương mại điện tử với luồng mua hàng COD và API quản trị. V1 là **modular monolith** chạy từ một `ShopcoreApplication`. Auth, Catalog, Inventory, Cart, Order và Notification là các package trong cùng ứng dụng. Lộ trình bắt đầu bằng hoàn thiện nghiệp vụ và kiểm chứng giao dịch, sau đó mới phân rã thành microservices.
+Shopcore is an e-commerce backend for a single store with a public catalog, customer carts, cash-on-delivery checkout, an order inbox, and back-office APIs. The project starts with a **Java 21 modular monolith**. The roadmap then extracts independently deployable services once the core workflows have been verified.
 
-**Tiến độ ngày 15/12/2026** · Backend V1 đã có luồng từ đăng nhập đến đặt đơn, hủy đơn và xem thông báo. Swagger UI và tài khoản demo đã có trên profile `local`. Frontend, gate nghiệm thu V1 và các giai đoạn microservices vẫn nằm trong lộ trình. Xem mục [Kết quả kiểm chứng](#kết-quả-kiểm-chứng) để biết từng ca đã chạy và ca còn lỗi.
+**Project status · December 15, 2026**
 
-## Nghiệp vụ hiện có
+The V1 backend runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, and Notification are implemented. The latest recorded Maven run passed **10 of 10 tests**, including the checkout cleanup and idempotent replay regression. The frontend, the V1 acceptance gate, and service extraction are planned milestones.
 
-- **Auth** · Đăng ký, đăng nhập, refresh, logout và `/me`. JWT access token, refresh token qua cookie và phân quyền `USER`, `PRODUCT_MANAGER`, `ADMIN`.
-- **Catalog và Inventory** · Quản lý danh mục, sản phẩm và tồn kho. Tìm sản phẩm theo tên, phân trang, xem tồn hiện tại và lịch sử điều chỉnh.
-- **Cart** · Thêm, cập nhật và xóa món theo người dùng. Giỏ lưu trong PostgreSQL. JPA `@Version` phát hiện hai request cùng sửa một phiên bản.
-- **Order** · Checkout COD chỉ lấy các dòng giỏ được chọn. Đơn lưu snapshot tên, SKU và giá. Idempotency key giúp request gửi lại nhận đúng đơn đã tạo. Hủy đơn hoàn tồn, giữ lịch sử đơn hủy và không đưa món về giỏ. Admin có API xem và cập nhật trạng thái đơn.
-- **Notification** · Inbox lưu trong PostgreSQL. Thông báo tạo và hủy đơn được ghi cùng transaction với thay đổi đơn hàng. Người dùng xem inbox của mình qua API phân trang.
+## Contents
 
-## Công nghệ đang dùng
+- [Features and API](#features-and-api)
+- [Architecture and data](#architecture-and-data)
+- [Technology stack](#technology-stack)
+- [Run locally](#run-locally)
+- [Testing](#testing)
+- [Verification evidence](#verification-evidence)
+- [Roadmap](#roadmap)
+- [Project documentation](#project-documentation)
 
-| Công nghệ | Vai trò |
+## Features and API
+
+| Area | What it does | Representative endpoints |
+| --- | --- | --- |
+| Authentication | Registers users, manages access and refresh tokens, and returns the signed-in user's profile. | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` |
+| Catalog | Lists active categories and products. Product search matches by name and supports pagination and sorting. Admin product and category APIs handle writes. | `GET /api/v1/categories`, `GET /api/v1/products`, `GET /api/v1/products/{id}`, `/api/v1/admin/categories`, `/api/v1/admin/products` |
+| Inventory | Adjusts stock and records the delta, reason, and actor in an audit history. | `POST /api/v1/admin/stock-adjustments/products/{id}`, `GET /api/v1/admin/stock-adjustments/products/{id}` |
+| Cart | Adds, updates, and removes items in the authenticated user's PostgreSQL cart. The cart response includes item IDs and a version. | `GET /api/v1/cart`, `DELETE /api/v1/cart`, `POST /api/v1/cart/items`, `PUT /api/v1/cart/items/{productId}` |
+| Order | Creates COD orders from selected cart items. Users can list, view, and cancel their own orders. | `POST /api/v1/orders/checkout`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `POST /api/v1/orders/{id}/cancel` |
+| Fulfillment | Admins can list orders, inspect details, and move orders through the fulfillment states. | `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/{id}`, `PATCH /api/v1/admin/orders/{id}/status` |
+| Notification | Returns a paginated inbox scoped to the authenticated user. | `GET /api/v1/notifications` |
+
+Guests can browse the active catalog and register or log in. The security filter checks `USER`, `PRODUCT_MANAGER`, and `ADMIN` by endpoint. Customer operations also check ownership. Successful responses generally use `ApiResponse<T>`. Paginated responses carry `page`, `size`, `sort`, `totalPages`, `totalElements`, and `content`. MVC errors handled by the application use Problem Details with an application error code.
+
+## Architecture and data
+
+```mermaid
+flowchart LR
+    Client["API client / Swagger UI"] --> App["ShopcoreApplication<br/>Spring MVC + Spring Security"]
+    App --> Features["Auth · Catalog · Inventory<br/>Cart · Order · Notification"]
+    Features --> PG[("PostgreSQL<br/>transactional data")]
+    Features --> Redis[("Redis<br/>product detail cache")]
+```
+
+The application entry point is [ShopcoreApplication](backend/src/main/java/com/example/shopcore/ShopcoreApplication.java). The [backend Maven project](backend/pom.xml) contains one source tree organized into feature packages. Controllers receive HTTP requests, services handle business rules and transaction boundaries, and repositories persist data. Shared API responses, exception handling, and configuration live under `common`.
+
+### Checkout, cancellation, and concurrency
+
+1. The client reads its cart and selects the cart-item IDs to purchase. Checkout sends those IDs, the cart version, delivery details, `paymentMethod: COD`, and an `Idempotency-Key` header.
+2. The backend checks the key within the authenticated user's scope. A retry with the same key and intent returns the saved order. The same key with changed intent returns `409`.
+3. For a new checkout, the backend checks the current cart version and stock, reads prices from PostgreSQL, and stores SKU, name, unit price, and quantity snapshots. Money is represented as whole VND.
+4. The checkout transaction records the order, deducts stock, and writes an order-created notification. The cart cleanup listener runs before commit and removes only purchased items. Checkout populates both sides of the in-memory order–item relationship so the listener can read the purchased items in the same transaction.
+5. Orders move from `PENDING` to `CONFIRMED`, `SHIPPED`, and `DELIVERED`. COD settles at delivery. Eligible cancellations restore stock and archive item snapshots in `cancelled_order_items`. The cancelled order remains visible, and cancellation does not add items back to the cart.
+
+Inventory and Cart use JPA `@Version` to detect conflicting updates. Order cancellation locks the order so a repeated request can observe the cancelled state without restoring stock twice. The lab evidence records the HTTP and database outcomes of overlapping requests.
+
+### PostgreSQL and Redis
+
+[Flyway migrations](backend/src/main/resources/db/migration) define the V1 schema. PostgreSQL holds identity and role data, revoked tokens, the catalog, stock adjustments, carts, order snapshots, checkout keys, and notifications.
+
+Product detail reads use a Redis cache with a **60-second TTL**. A cache miss reads the active product from PostgreSQL and caches the response DTO. Product and stock writes publish an event, and the cache entry is evicted after the transaction commits. Cart data remains in PostgreSQL in V1.
+
+## Technology stack
+
+| Technology | Use in the current backend |
 | --- | --- |
-| Java 21, Spring Boot 3.5.16, Maven Wrapper | Build và chạy một ứng dụng backend |
-| Spring MVC, Bean Validation, Lombok | REST API, kiểm tra DTO, builder |
-| Spring Security, OAuth2 Resource Server, JWT, BCrypt | Xác thực, phân quyền và băm mật khẩu |
-| PostgreSQL 17, Spring Data JPA, Hibernate, Flyway | Dữ liệu nghiệp vụ, optimistic locking và migration V1–V12 |
-| Redis 7.4, Spring Data Redis, Lettuce | Cache chi tiết sản phẩm 60 giây, xóa key sau khi transaction ghi commit |
-| Spring Boot Actuator, springdoc OpenAPI 2.8.13 | Health và Swagger UI trên local |
-| Docker Compose, Spring Boot Test, MockMvc | Chạy dependency local và kiểm thử backend |
+| Java 21, Spring Boot 3.5.16, Maven Wrapper | Build and run the application |
+| Spring MVC, Bean Validation, Lombok | REST controllers, request validation, and DTOs |
+| Spring Security, OAuth2 Resource Server, JWT, BCrypt | Token authentication, role checks, and password hashing |
+| PostgreSQL 17, Spring Data JPA, Hibernate, Flyway | Persistent data, transactions, optimistic locking, and migrations V1–V12 |
+| Redis 7.4, Spring Data Redis, Lettuce | Product detail caching |
+| Spring Boot Actuator, springdoc OpenAPI 2.8.13 | Health endpoint and local Swagger UI |
+| Docker Compose | Local PostgreSQL and Redis |
+| JUnit 5, Mockito, MockMvc, Testcontainers | Unit, slice, and integration tests |
 
-## Chạy local
+## Run locally
 
-Cần JDK 21 và Docker Compose. Từ thư mục gốc:
+Install **JDK 21** and start Docker Desktop or another Docker engine with Compose. From the repository root, start the local dependencies.
 
 ```bash
 docker compose -f infrastructure/compose/compose.yml up -d
 docker compose -f infrastructure/compose/compose.yml ps
 ```
 
-Nếu chưa có `backend/.env`, tạo từ [backend/application.example](backend/application.example). Điền mật khẩu PostgreSQL khớp với Compose và tạo JWT secret bằng `openssl rand -base64 32`. PostgreSQL dùng cổng host `5433`, Redis dùng `6379`.
+| Component | Local address |
+| --- | --- |
+| Backend | `localhost:8080` |
+| PostgreSQL | `127.0.0.1:5433`, database `admin` |
+| Redis | `127.0.0.1:6379` |
 
-- **IntelliJ** · Mở [backend/pom.xml](backend/pom.xml) dưới dạng Maven project, chọn JDK 21, nạp `backend/.env` trong Run Configuration và chạy [ShopcoreApplication](backend/src/main/java/com/example/shopcore/ShopcoreApplication.java) với profile `local`.
-- **Terminal** · Từ thư mục gốc, chạy các lệnh dưới đây sau khi đã điền `.env`.
+If `backend/.env` is missing, copy [application.example](backend/application.example) to that path. Set `SHOPCORE_DB_PASSWORD` to the value used by the local Compose configuration and replace `SHOPCORE_JWT_SECRET` with the output of `openssl rand -base64 32`.
+
+**IntelliJ IDEA** · Open `backend/pom.xml` as a Maven project, select JDK 21, load `backend/.env` in the run configuration, and run `ShopcoreApplication` with the `local` profile.
+
+**Terminal** · Run these commands from the repository root after filling in `.env`.
 
 ```bash
 cd backend
@@ -46,107 +101,126 @@ set +a
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-Mở [Swagger UI](http://localhost:8080/swagger-ui/index.html) hoặc kiểm tra [Actuator Health](http://localhost:8080/actuator/health). Nếu cần đổi cổng backend, sửa `server.port` trong [application-local.properties](backend/src/main/resources/application-local.properties) rồi restart. Nếu dùng Swagger trên cổng mới để login hoặc refresh, cấu hình thêm `shopcore.auth.origin` khớp origin của Swagger, ví dụ `http://localhost:8081`.
+Check [Actuator Health](http://localhost:8080/actuator/health) for `UP`, then open [Swagger UI](http://localhost:8080/swagger-ui/index.html). To change the backend port, update `server.port` in [application-local.properties](backend/src/main/resources/application-local.properties). If Swagger runs at a different origin, set `shopcore.auth.origin` to that origin for browser login and refresh.
 
-### Tài khoản demo
+### Try the API in Swagger
 
-Profile `local` tạo các tài khoản dưới đây nếu chưa có. Đăng nhập bằng **email** ở `POST /api/v1/auth/login`, sau đó dùng access token trong nút **Authorize** của Swagger UI.
+The `local` profile seeds these demo accounts when they are missing.
 
-| Role | Username | Email | Mật khẩu demo |
+| Role | Username | Sign-in email | Demo password |
 | --- | --- | --- | --- |
-| USER | user | `user@shopcore.test` | `user@123` |
-| ADMIN | admin | `admin@shopcore.test` | `admin@123` |
+| `USER` | user | `user@shopcore.test` | `user@123` |
+| `ADMIN` | admin | `admin@shopcore.test` | `admin@123` |
 
-## Chạy test backend
+1. Call `POST /api/v1/auth/login` with the account's **email** and password.
+2. Copy the access token from the response and use Swagger's **Authorize** button.
+3. As `ADMIN`, create a category and a product with stock, or adjust stock on an existing product.
+4. Switch authorization to `USER`. Browse the catalog, add products to the cart, and read the cart version and line IDs.
+5. Use a fresh idempotency key for checkout. Read the resulting order and inbox, then compare the remaining cart items with your selection.
 
-Dùng JDK 21. Chạy từ thư mục `backend/`.
+## Testing
+
+Run from `backend/` with JDK 21.
 
 ```bash
-# Unit test và MVC slice, có thể chạy khi Docker đang tắt
+# Unit and MVC slice tests
 ./mvnw -Dtest=AuthServiceTest,InventoryServiceTest,CategoryControllerTest test
 
-# Toàn bộ suite, bật Docker Desktop trước
+# Full backend suite with Docker running
 ./mvnw clean test
 ```
 
-| Lớp test | Phạm vi |
+| Test layer | What is exercised |
 | --- | --- |
-| Unit test | Mockito kiểm tra Auth từ chối mật khẩu sai và Inventory từ chối trừ quá số lượng còn lại. |
-| MVC slice | `@WebMvcTest` kiểm tra JSON, Bean Validation và Problem Details với service giả lập. |
-| JPA slice | `@DataJpaTest` chạy query và kiểm tra unique index trên PostgreSQL được Flyway tạo schema. |
-| Integration test | `@SpringBootTest` gửi HTTP thật để kiểm tra health, seed, đăng nhập, quyền truy cập và checkout. Testcontainers cấp PostgreSQL và Redis riêng cho test. |
+| Unit | Mockito checks that Auth rejects wrong credentials and Inventory rejects stock underflow. |
+| MVC slice | `@WebMvcTest` checks the response envelope, request validation, and Problem Details. |
+| JPA slice | `@DataJpaTest` runs repository queries and verifies the normalized category-name unique index on PostgreSQL. |
+| Integration | `@SpringBootTest` exercises real HTTP, local seeding, role checks, and checkout. Testcontainers supplies isolated PostgreSQL and Redis instances. |
 
-**Lần chạy ngày 15/12/2026** · 9/10 test qua. Ca checkout còn lỗi ở bước dọn giỏ. Sản phẩm đã mua vẫn xuất hiện cùng sản phẩm chưa mua. Replay trả về cùng đơn, tồn kho chỉ trừ một lần và chỉ có một thông báo. [Log Maven](docs/evidence/backend-tests.log)
+**Latest recorded run · 10 passed, 0 failed.** The checkout test verified that only the unselected item remained immediately after purchase. A retry with the same key returned the same order and left the cart unchanged. Stock was deducted once and one notification was created. [Maven log](docs/evidence/backend-tests.log)
 
-Chi tiết kết quả Maven nằm trong `backend/target/surefire-reports/`. Các ca đồng thời có kịch bản và log riêng bên dưới.
+Maven writes detailed reports under `backend/target/surefire-reports/`. The separate workspace test backlog contains **154 designed scenarios** under `.lab/document/remake/testing/TEST-CASES-V1.md`.
 
-## Kết quả kiểm chứng
+## Verification evidence
 
-Các log dưới đây là trích đoạn từ lần chạy Lab trên PostgreSQL tạm với dữ liệu demo. Ca Inventory và Cart dùng trigger tạm trong Lab để hai request chồng nhau. Đọc dòng trạng thái HTTP của hai request rồi đối chiếu dữ liệu trước và sau.
+The following excerpts record earlier lab runs using isolated PostgreSQL and demo data. The Inventory and Cart race tests used a test-only delay so the requests would overlap.
 
-| Ca kiểm tra | Kết quả quan sát | Log |
+| Scenario | Recorded outcome | Evidence |
 | --- | --- | --- |
-| Hai request cùng trừ món cuối | `201` và `409`. Stock `1 → 0`, version `0 → 1`, thêm đúng một dòng lịch sử. | [Inventory race](docs/evidence/last-item-concurrency.log) |
-| Hai request cùng đổi số lượng trong giỏ | `200` và `409`. Quantity `2 → 3` theo request thắng, version `0 → 1`. | [Cart race](docs/evidence/cart-concurrency.log) |
-| Hai người mua món cuối | `200` và `409`. Stock món cuối về `0`, chỉ thêm một đơn trong lượt race. Log cũng có replay cùng key và rollback khi ép lỗi lưu key. | [Checkout transaction](docs/evidence/checkout-transaction.log) |
-| Xóa cache sau commit | Sửa sản phẩm, chỉnh tồn, checkout, hủy đơn và ẩn sản phẩm đều có ca kiểm tra xóa key. | [Redis eviction](docs/evidence/product-cache-eviction.log) |
-| Notification và transaction | Replay không nhân thông báo. Hủy lặp chỉ hoàn tồn một lần. Ép rollback giữ trạng thái trước giao dịch. | [Notification transaction](docs/evidence/order-notification-transaction.log) |
-| Quyền xem inbox | User B chỉ thấy thông báo của mình, guest nhận `401`, ADMIN nhận `403`. | [Notification ownership](docs/evidence/notification-ownership.log) |
-| Order flow tổng hợp | **Còn lỗi trong lần chạy đã lưu.** Sau hai checkout, tồn kho ghi nhận `94` trong khi kịch bản kỳ vọng `96`. | [Order flow](docs/evidence/order-flow.log) |
+| Two stock adjustments remove the last item | `201` and `409`. Stock went from 1 to 0, version from 0 to 1, and one history row was added. | [Inventory race](docs/evidence/last-item-concurrency.log) |
+| Two updates change the same cart line | `200` and `409`. Quantity went from 2 to the winner's 3, and version from 0 to 1. | [Cart race](docs/evidence/cart-concurrency.log) |
+| Two buyers check out the last item | `200` and `409`. The last unit was sold once and one order was added. The log also records replay and rollback after a forced key-write failure. | [Checkout transaction](docs/evidence/checkout-transaction.log) |
+| Cache invalidation | Product updates, stock changes, checkout, cancellation, and deactivation evicted the key after commit. | [Redis eviction](docs/evidence/product-cache-eviction.log) |
+| Transactional notifications | Replay created one notification, repeated cancellation restored stock once, and forced rollback preserved the prior state. | [Notification transaction](docs/evidence/order-notification-transaction.log) |
+| Inbox access | Users saw their own inbox. Guests received `401` and admins `403` on the customer inbox endpoint. | [Notification ownership](docs/evidence/notification-ownership.log) |
+| Combined order flow | The earlier run stopped after two checkouts with stock 94 against an expected 96. This standalone scenario was not rerun with the checkout fix. | [Order flow](docs/evidence/order-flow.log) |
 
-## Roadmap và tiến độ
+## Roadmap
 
 ```mermaid
 flowchart LR
-    A["V1 · Modular monolith"] --> B["V2 core · 5 service + Gateway"]
-    B --> C["V2 mở rộng · 13 service + Gateway"]
-    C --> D["V3 · Kubernetes local"]
-    D --> E["V4 · CI và bàn giao"]
+    V1["V1 · Modular monolith"] --> Core["V2 core · 5 services + gateway"]
+    Core --> Full["V2 expanded · 13 services + gateway"]
+    Full --> K8s["V3 · Local Kubernetes"]
+    K8s --> CI["V4 · CI and handoff"]
 ```
 
-- **Đã có trong V1** · M01 Foundation, M02 chuẩn API và Swagger, M03 Auth, M04 Catalog, M05 Inventory, M07 Cart, M08 Order, M06 Redis cache cho Catalog và M09 Notification.
-- **Còn trong V1** · Kiểm chứng lại Order flow tổng hợp, các bài kiểm thử phân quyền Auth đã hoãn, M10 Frontend và M11 gate monolith. Trace ID/MDC và phương án cập nhật tồn thay thế được để sau.
-- **Sau gate V1** · Tách service theo capability, kiểm chứng API parity và hành vi khi dependency gặp lỗi. Kafka, Keycloak, Kubernetes và CI thuộc các mốc dưới đây.
+### V1 · Modular monolith
 
-| Giai đoạn | Module theo thứ tự | Đầu ra |
-|---|---|---|
-| V1 | M01 Foundation | JDK 21, Maven, một application, Postgres/Redis Compose, health. |
-| V1 | M02 API convention | DTO/validation, envelope/error và OpenAPI. Trace ID chuyển vào danh sách cải tiến sau. |
-| V1 | M03 Auth | User/Role, Flyway, JWT/refresh, RBAC/owner. |
-| V1 | M04 Catalog | Category/Product, catalog public/admin, stable page, EXPLAIN. |
-| V1 | M05 Inventory | Version update, audit, nonnegative stock và race tests. |
-| V1 | M07 Cart | Bắt đầu bằng PostgreSQL, quản lý giỏ theo user. |
-| V1 | M08 Order | COD, snapshot, idempotency, cancel/restock, cleanup. |
-| V1 | M06 Redis | Học Redis sau Order và làm cache Catalog. Cart V1 giữ PostgreSQL theo D-026. |
-| V1 | M09 Notification | Inbox PostgreSQL, lưu thông báo cùng transaction Order, và phân trang theo user. |
-| V1 | M10 Frontend | React/TS/Vite, shopper/backoffice, typed API client. |
-| V1 | M11 Gate Monolith | E2E, container, evidence. |
-| V2 core | M12 Extraction | Tách 5 service, Inventory sở hữu stock, Cart theo Order. |
-| V2 core | M13 Communication và Identity | Gateway, OpenFeign, Keycloak, private routes. |
-| V2 core | M14 Resilience | Timeout, safe retry, breaker và fallback đúng semantics. |
-| V2 core | M15 Consistency | Reservation, compensation và reconciliation. |
-| V2 core | M16 Kafka | Outbox, consumer receipts, retry/DLT. |
-| V2 core | M17 Observability | Micrometer, correlation và trace. |
-| V2 core | M18 Gate core | Compose 5 service + Gateway có API parity. |
-| V2 mở rộng | M26 Media | Upload, object storage S3, metadata/cleanup. |
-| V2 mở rộng | M27 Favourite | Ownership và unique cặp user/product. |
-| V2 mở rộng | M28 Rating | Eligibility, stars, moderation, aggregate. |
-| V2 mở rộng | M29 Search | Elasticsearch, suggest, projection/rebuild. |
-| V2 mở rộng | M30 Tax | Quote theo hiệu lực/vùng và snapshot. |
-| V2 mở rộng | M31 Promotion | Coupon, redemption cạnh tranh, compensation. |
-| V2 mở rộng | M32 Payment | Sandbox, callback, settlement/reconcile. |
-| V2 mở rộng | M33 Shipping | Shipment mô phỏng, lifecycle events. |
-| V2 mở rộng | M34 Gate mở rộng | 13 service, UI/API parity và clean Compose. |
-| V3 | M19 Kubernetes | Context, namespace, rollout, phục hồi Pod. |
-| V3 | M20 Networking | Ingress, config, secret injection. |
-| V3 | M21 Stateful dependencies | Postgres/Redis/Kafka/Keycloak/Elasticsearch/S3, persistence. |
-| V3 | M22 Reliability | Probes, resources, HPA và rollback. |
-| V3 | M23 Gate cluster | E2E đủ capability, runbook và tag. |
-| V4 | M24 CI và bàn giao | GitHub Actions, clean build, artifacts và demo. |
-| Tùy chọn | M25 Lab nâng cao | OIDC mock, WebClient, Hexagonal, replication, GC, TDD, AWS, Eureka, load. |
+| Module | Scope | Status |
+| --- | --- | --- |
+| M01 · Foundation | Java, Maven Wrapper, Spring Boot entry point, Compose, and health checks | Implemented |
+| M02 · API conventions | DTO validation, response and error contracts, and Swagger UI | Implemented. Trace ID and MDC deferred |
+| M03 · Auth | Users, roles, JWT, refresh, and account access | Implemented. Expanded authorization regression pending |
+| M04 · Catalog | Category and product APIs, public search and paging, SQL query count and EXPLAIN labs | Implemented |
+| M05 · Inventory | Stock adjustments, audit history, and optimistic locking | Implemented. An alternative stock write strategy is deferred |
+| M07 · Cart | PostgreSQL cart, per-user access, quantity limits, and optimistic locking | Implemented |
+| M08 · Order | COD, snapshots, idempotency, cancellation, and fulfillment | Implemented. Checkout cleanup and replay regression passed |
+| M06 · Redis | Product detail caching and post-commit eviction after the Order module | Implemented |
+| M09 · Notification | PostgreSQL inbox and transactional order notifications | Implemented |
+| M10 · Frontend | React, TypeScript, and Vite shopper and back-office flows | Planned |
+| M11 · Monolith gate | Clean start, end-to-end flows, regression evidence, and packaging | Pending |
 
-## Tài liệu thiết kế
+### V2 · Core services
 
-- [SRS](docs/01-SRS.md), [Kiến trúc](docs/02-ARCHITECTURE.md), [Database](docs/03-DATABASE.md) và [API](docs/04-API.md) là các tài liệu baseline trên Git.
-- Trong workspace học tập, bản remake có SRS, use case, DBML, API/DTO/exception và bảng Module → Stage → Task tại `.lab/document/remake/INDEX.md`. Nhật ký task nằm tại `.lab/PROGRESS.md`.
-- Repo tham chiếu cho roadmap là bản [ecommerce-microservices](https://github.com/hoangtien2k3/ecommerce-microservices/tree/2d687821f8246f426e536641cd0503cb15465275) tại commit `2d68782`.
+| Module | Planned outcome |
+| --- | --- |
+| M12 · Extraction | Extract Auth, Product, Inventory, Order, and Notification. Inventory owns stock and Cart follows Order. |
+| M13 · Communication and identity | Add the gateway, private service calls, OpenFeign, and Keycloak. |
+| M14 · Resilience | Define timeouts, safe retries, circuit breakers, and fallbacks. |
+| M15 · Consistency | Introduce reservation, compensation, and reconciliation. |
+| M16 · Kafka | Add an outbox, consumer receipts, retry, and dead-letter handling. |
+| M17 · Observability | Add Micrometer metrics, request correlation, and tracing. |
+| M18 · Core gate | Run five services plus the gateway in Compose and verify API parity. |
+
+### V2 · Expanded services
+
+| Module | Planned outcome |
+| --- | --- |
+| M26 · Media | Upload, S3-compatible storage, metadata, and cleanup. |
+| M27 · Favourite | Per-user favorites and unique user–product pairs. |
+| M28 · Rating | Eligibility checks, stars, moderation, and aggregates. |
+| M29 · Search | Elasticsearch projection, suggestions, and rebuild. |
+| M30 · Tax | Region- and date-based quotes with order snapshots. |
+| M31 · Promotion | Coupons, concurrent redemption, and compensation. |
+| M32 · Payment | Sandbox callbacks, settlement, and reconciliation. |
+| M33 · Shipping | Simulated shipments and lifecycle events. |
+| M34 · Expanded gate | Verify the 13-service system, API and UI parity, and a clean Compose start. |
+
+### V3 and V4 · Deployment and delivery
+
+| Module | Planned outcome |
+| --- | --- |
+| M19 · Kubernetes | Local context, namespaces, rollouts, and pod recovery. |
+| M20 · Networking | Ingress, application configuration, and secret injection. |
+| M21 · Stateful dependencies | Deploy PostgreSQL, Redis, Kafka, Keycloak, Elasticsearch, and object storage with persistence. |
+| M22 · Reliability | Probes, resource limits, autoscaling, and rollback. |
+| M23 · Cluster gate | Cluster end-to-end verification, runbook, and release tag. |
+| M24 · CI and handoff | GitHub Actions, reproducible builds, container artifacts, and demo. |
+| M25 · Optional labs | OIDC mocks, WebClient, hexagonal architecture, replication, GC, TDD, AWS, Eureka, and load testing. |
+
+## Project documentation
+
+- Versioned baseline documents cover [requirements](docs/01-SRS.md), [architecture](docs/02-ARCHITECTURE.md), [database design](docs/03-DATABASE.md), and [API contracts](docs/04-API.md).
+- In the learning workspace, `.lab/document/remake/INDEX.md` links the current remake requirements, use cases, DBML, API conventions, and module-to-task index. Progress is recorded in `.lab/PROGRESS.md`.
+- The remake references the [upstream ecommerce-microservices repository at commit `2d68782`](https://github.com/hoangtien2k3/ecommerce-microservices/tree/2d687821f8246f426e536641cd0503cb15465275).

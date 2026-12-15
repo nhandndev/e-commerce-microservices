@@ -1,4 +1,23 @@
 Shopcore backend | 2026-12-15 | JDK 21
+Command (from backend): ./mvnw -o clean test
+Temporary PostgreSQL and Redis via Testcontainers
+
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.793 s -- in com.example.shopcore.auth.service.AuthServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.111 s -- in com.example.shopcore.catalog.repository.CategoryRepositoryTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.859 s -- in com.example.shopcore.catalog.controller.CategoryControllerTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.935 s -- in com.example.shopcore.ShopcoreIntegrationTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.136 s -- in com.example.shopcore.inventory.service.InventoryServiceTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T21:36:25+07:00
+Maven exit code: 0
+
+Checkout regression: only the unselected item remained immediately after checkout.
+Replay returned the same order ID and left the cart unchanged. Stock was deducted once and one notification was written.
+
+--- Earlier run before the checkout fix ---
+
+Shopcore backend | 2026-12-15 | JDK 21
 Command (from backend): ./mvnw -o test
 Integration test dependencies: temporary PostgreSQL and Redis via Testcontainers
 Maven summary excerpt

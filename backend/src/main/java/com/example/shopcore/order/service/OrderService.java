@@ -257,9 +257,10 @@ public class OrderService {
 
         order = orderRepository.save(order);
 
-        //Order and OrderItem Have Relationship One To Many
+        // Keep both sides in sync so cart cleanup can read the purchased items.
         for (OrderItem orderItem : orderItems) {
             orderItem.setOrder(order);
+            order.getOrderItems().add(orderItem);
         }
         orderItemRepository.saveAll(orderItems);
 
