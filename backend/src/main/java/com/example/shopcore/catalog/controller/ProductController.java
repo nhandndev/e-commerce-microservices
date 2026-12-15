@@ -10,6 +10,7 @@ import com.example.shopcore.catalog.dto.response.ProductResponse;
 import com.example.shopcore.catalog.service.ProductService;
 import com.example.shopcore.common.api.ApiResponse;
 import com.example.shopcore.common.api.PageResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
     private final ProductService productService;
 
+    @SecurityRequirements
     @GetMapping("/products")
     public ResponseEntity<ApiResponse<PageResponse<ProductResponse>>> listActiveProducts(
             @RequestParam(required = false) String name,
@@ -43,6 +45,7 @@ public class ProductController {
         return ResponseEntity.ok(response);
     }
 
+    @SecurityRequirements
     @GetMapping("/products/{id}")
     public ResponseEntity<ApiResponse<ProductResponse>> getActiveProductDetail(@PathVariable("id") UUID productId) {
         ApiResponse<ProductResponse> response = ApiResponse.<ProductResponse>builder()

@@ -1,0 +1,12 @@
+# Copy these settings into backend/.env and load that file in the IntelliJ run configuration.
+SPRING_PROFILES_ACTIVE=local
+
+SHOPCORE_DB_URL=jdbc:postgresql://127.0.0.1:5433/admin
+SHOPCORE_DB_USER=admin
+SHOPCORE_DB_PASSWORD=replace-with-local-postgres-password
+
+SHOPCORE_REDIS_HOST=127.0.0.1
+SHOPCORE_REDIS_PORT=6379
+
+# Generate a local signing key with: openssl rand -base64 32
+SHOPCORE_JWT_SECRET=replace-with-base64-jwt-secret

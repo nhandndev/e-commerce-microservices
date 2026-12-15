@@ -38,6 +38,9 @@ public class SecurityConfig {
     private static final String[] PUBLIC_GET_PATHS = {
             "/actuator/health", "/actuator/info", "/api/v1/categories", "/api/v1/products", "/api/v1/products/*"
     };
+    private static final String[] SWAGGER_GET_PATHS = {
+            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**"
+    };
     private static final String[] ADMIN_ONLY_PATHS = {
             "/api/v1/admin/stock-adjustments/products", "/api/v1/admin/stock-adjustments/products/*",
             "/api/v1/admin/orders", "/api/v1/admin/orders/*", "/api/v1/admin/orders/*/status"
@@ -83,6 +86,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST_PATHS).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS).permitAll()
+                        .requestMatchers(HttpMethod.GET, SWAGGER_GET_PATHS).permitAll()
                         .requestMatchers(ADMIN_ONLY_PATHS).hasRole("ADMIN")
                         .requestMatchers(CATALOG_MANAGEMENT_PATHS).hasAnyRole("PRODUCT_MANAGER", "ADMIN")
                         .requestMatchers(USER_CART_PATHS).hasRole("USER")

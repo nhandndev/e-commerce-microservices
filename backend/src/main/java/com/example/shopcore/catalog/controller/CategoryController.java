@@ -7,6 +7,7 @@ import com.example.shopcore.catalog.dto.request.CategoryRequest;
 import com.example.shopcore.catalog.dto.response.CategoryResponse;
 import com.example.shopcore.catalog.service.CategoryService;
 import com.example.shopcore.common.api.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CategoryController {
     private final CategoryService categoryService;
 
+    @SecurityRequirements
     @GetMapping("/categories")
     public ResponseEntity<ApiResponse<List<CategoryResponse>>> listActiveCategories() {
         ApiResponse<List<CategoryResponse>> response = ApiResponse.<List<CategoryResponse>>builder()

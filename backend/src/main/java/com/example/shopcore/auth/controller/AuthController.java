@@ -9,6 +9,7 @@ import com.example.shopcore.auth.service.JwtService;
 import com.example.shopcore.common.api.ApiResponse;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class AuthController {
     @Value("${shopcore.auth.origin:http://localhost:8080}")
     private String trustedOrigin;
 
+    @SecurityRequirements
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody RegisterRequest registerRequest) {
         ApiResponse<UserResponse> apiResponse = ApiResponse.<UserResponse>builder()
@@ -55,6 +57,7 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
+    @SecurityRequirements
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthenticationResponse>> login(
             @Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request) {
@@ -66,6 +69,7 @@ public class AuthController {
         return buildTokenResponseWithRefreshCookie(authService.login(loginRequest), "Login successful.", request);
     }
 
+    @SecurityRequirements
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<AuthenticationResponse>> refresh(
             @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
@@ -106,6 +110,7 @@ public class AuthController {
                         .build());
     }
 
+    @SecurityRequirements
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken, HttpServletRequest request) {
         // The browser can send the refresh cookie on its own, so check Origin.
