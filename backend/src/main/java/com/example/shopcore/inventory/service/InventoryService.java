@@ -28,7 +28,7 @@ public class InventoryService {
 
     @Transactional
     public StockResultResponse adjustStock(UUID productId, StockAdjustmentRequest request) {
-        if(request.getDelta() == 0 ){
+        if (request.getDelta() == 0) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
         Product product = productRepository.findById(productId)
@@ -58,7 +58,7 @@ public class InventoryService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<StockAdjustmentResponse> listStockAdjustmentsById(UUID productId, int page, int size) {
+    public PageResponse<StockAdjustmentResponse> listStockAdjustmentsByProductId(UUID productId, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }

@@ -195,8 +195,8 @@ public class OrderService {
         //Normalize cartItemIds
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         List<UUID> cartItemIds = checkoutRequest.getCartItemIds().stream().sorted((a, b) -> a.compareTo(b)).toList();
-        List<Object> intentObject = buildIntentObject(cartItemIds, checkoutRequest);
-        byte[] intentHash = buildIntentHash(intentObject);
+        List<Object> checkoutIntent = buildIntentObject(cartItemIds, checkoutRequest);
+        byte[] intentHash = buildIntentHash(checkoutIntent);
         Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByUserIdAndIdemKey(userId, idempotencyKey);
         if (checkoutKey.isPresent()) {
             return replayCheckout(checkoutKey.get(), intentHash, userId);
@@ -299,9 +299,9 @@ public class OrderService {
     }
 
     // Gather the details that define the user's checkout, including the selected items.
-    public List<Object> buildIntentObject(List<UUID> selectedIds, CheckoutRequest checkoutRequest) {
+    public List<Object> buildIntentObject(List<UUID> selectedCartItemIds, CheckoutRequest checkoutRequest) {
         return List.of(
-                selectedIds,
+                selectedCartItemIds,
                 checkoutRequest.getCartVersion(),
                 checkoutRequest.getRecipientName().trim(),
                 checkoutRequest.getPhone().trim(),
@@ -311,10 +311,10 @@ public class OrderService {
     }
 
     // Give checkout retries a fingerprint so we can tell whether the request changed.
-    public byte[] buildIntentHash(List<Object> intentObject) {
+    public byte[] buildIntentHash(List<Object> checkoutIntent) {
         try {
-            byte[] json = objectMapper.writeValueAsBytes(intentObject);
-            return MessageDigest.getInstance("SHA-256").digest(json);
+            byte[] checkoutJsonBytes = objectMapper.writeValueAsBytes(checkoutIntent);
+            return MessageDigest.getInstance("SHA-256").digest(checkoutJsonBytes);
         } catch (JsonProcessingException | NoSuchAlgorithmException exception) {
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
@@ -337,13 +337,13 @@ public class OrderService {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     private void removePurchasedItems(CartCleanUpRequest cartCleanUpRequest) {
-        UUID userID = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
+        UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         Order order = orderRepository.findById(cartCleanUpRequest.getOrderId()).orElseThrow(
                 () -> new AppException(ErrorCode.ORDER_NOT_FOUND)
         );
         List<OrderItem> orderItems = order.getOrderItems();
         List<UUID> productIds = orderItems.stream().map(orderItem -> orderItem.getProduct().getId()).toList();
-        Cart cart = cartRepository.findByUserId(userID).orElseThrow(
+        Cart cart = cartRepository.findByUserId(userId).orElseThrow(
                 () -> new AppException(ErrorCode.CART_NOT_FOUND)
         );
         List<CartItem> purchasedItems = cartItemRepository.findAllByCart_IdAndProductIdIn(cart.getId(), productIds);

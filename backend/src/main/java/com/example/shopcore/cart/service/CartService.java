@@ -35,11 +35,11 @@ public class CartService {
     public CartResponse getMyCart(){
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
 
-        Optional<Cart> result = cartRepository.findByUserId(userId);
-        if (result.isEmpty()) {
+        Optional<Cart> existingCart = cartRepository.findByUserId(userId);
+        if (existingCart.isEmpty()) {
             return CartResponse.builder().build();
         }
-        Cart cart = result.get();
+        Cart cart = existingCart.get();
 
         List<CartItem> cartItems = cartItemRepository.findAllByCart_IdOrderByCreatedAtAscIdAsc(cart.getId());
         return CartResponse.builder()
@@ -55,23 +55,24 @@ public class CartService {
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
 
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
-        Optional<Cart> result = cartRepository.findByUserId(userId);
+        Optional<Cart> existingCart = cartRepository.findByUserId(userId);
         Cart cart;
-        if (result.isPresent()) {
-            cart = result.get();
+        if (existingCart.isPresent()) {
+            cart = existingCart.get();
             cart.setUpdatedAt(Instant.now());
+            cartRepository.save(cart);
         } else {
             cart = Cart.builder()
                     .userId(userId)
                     .build();
             cart = cartRepository.save(cart);
         }
-        Optional<CartItem> resultItem = cartItemRepository
+        Optional<CartItem> existingCartItem = cartItemRepository
                 .findByCart_IdAndProductId(cart.getId(), product.getId());
 
         CartItem cartItem;
-        if (resultItem.isPresent()) {
-            cartItem = resultItem.get();
+        if (existingCartItem.isPresent()) {
+            cartItem = existingCartItem.get();
         } else {
             cartItem = CartItem.builder()
                     .cart(cart)
@@ -108,6 +109,7 @@ public class CartService {
         int quantity = updateCartItemRequest.getQuantity();
         if (cartItem.getQuantity() != quantity) {
             cart.setUpdatedAt(Instant.now());
+            cartRepository.save(cart);
             cartItem.setQuantity(quantity);
             cartItem = cartItemRepository.save(cartItem);
         }
@@ -127,20 +129,22 @@ public class CartService {
 
         cartItemRepository.delete(cartItem);
         cart.setUpdatedAt(Instant.now());
+        cartRepository.save(cart);
     }
 
     @Transactional
     public void clearCart() {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
-        Optional<Cart> result = cartRepository.findByUserId(userId);
-        if (result.isEmpty()) {
+        Optional<Cart> existingCart = cartRepository.findByUserId(userId);
+        if (existingCart.isEmpty()) {
             return;
         }
 
-        Cart cart = result.get();
+        Cart cart = existingCart.get();
         long deletedItems = cartItemRepository.deleteAllByCart_Id(cart.getId());
         if (deletedItems > 0) {
             cart.setUpdatedAt(Instant.now());
+            cartRepository.save(cart);
         }
     }
 

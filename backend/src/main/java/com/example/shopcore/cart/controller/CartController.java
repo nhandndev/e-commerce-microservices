@@ -42,11 +42,10 @@ public class CartController {
     @PutMapping("/items/{productId}")
     public ResponseEntity<ApiResponse<UpdateCartItemResponse>> updateCartItem(
             @PathVariable UUID productId, @Valid @RequestBody UpdateCartItemRequest request) {
-        UpdateCartItemResponse result = cartService.updateCartItem(productId, request);
         ApiResponse<UpdateCartItemResponse> response = ApiResponse.<UpdateCartItemResponse>builder()
                 .success(true)
                 .message("Cart item updated.")
-                .data(result)
+                .data(cartService.updateCartItem(productId, request))
                 .build();
         return ResponseEntity.ok(response);
     }
@@ -54,11 +53,10 @@ public class CartController {
     @DeleteMapping("/items/{productId}")
     public ResponseEntity<ApiResponse<CartResponse>> removeCartItem(@PathVariable UUID productId) {
         cartService.removeCartItem(productId);
-        CartResponse cart = cartService.getMyCart();
 
         ApiResponse<CartResponse> response = ApiResponse.<CartResponse>builder()
                 .success(true)
-                .data(cart)
+                .data(cartService.getMyCart())
                 .build();
         return ResponseEntity.ok(response);
     }

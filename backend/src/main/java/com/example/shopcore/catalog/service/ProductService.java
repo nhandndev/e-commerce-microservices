@@ -52,14 +52,16 @@ public class ProductService {
             name = "";
         }
 
-        Page<ProductResponse> productResponses = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name, pageRequest)
-                .map(product -> buildProductResponse(product));
+        Page<Product> products = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name, pageRequest);
+        List<ProductResponse> productResponses = products.stream()
+                .map(product -> buildProductResponse(product))
+                .toList();
         return PageResponse.<ProductResponse>builder()
-                .page(productResponses.getNumber())
-                .size(productResponses.getSize())
-                .totalElements(productResponses.getTotalElements())
-                .totalPages(productResponses.getTotalPages())
-                .content(productResponses.getContent())
+                .page(products.getNumber())
+                .size(products.getSize())
+                .totalElements(products.getTotalElements())
+                .totalPages(products.getTotalPages())
+                .content(productResponses)
                 .sort(sort)
                 .build();
     }
@@ -76,8 +78,8 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public ProductResponse getActiveProduct(UUID id) {
-        return productRepository.findByIdAndActiveTrue(id)
+    public ProductResponse getActiveProductDetail(UUID productId) {
+        return productRepository.findByIdAndActiveTrue(productId)
                 .map(product -> buildProductResponse(product))
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
     }
@@ -90,8 +92,8 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public AdminProductResponse getAdminProduct(UUID id) {
-        Product product = productRepository.findById(id)
+    public AdminProductResponse getAdminProductDetail(UUID productId) {
+        Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         return buildAdminProductResponse(product);
     }
@@ -136,8 +138,8 @@ public class ProductService {
     }
 
     @Transactional
-    public AdminProductResponse updateAdminProduct(UUID id, UpdateAdminProductRequest request) {
-        Product product = productRepository.findById(id)
+    public AdminProductResponse updateAdminProduct(UUID productId, UpdateAdminProductRequest request) {
+        Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         if (!product.getSku().equals(request.getSku().trim())) {
             throw new AppException(ErrorCode.BAD_REQUEST);
@@ -154,10 +156,11 @@ public class ProductService {
     }
 
     @Transactional
-    public void deactivateAdminProduct(UUID id) {
-        Product product = productRepository.findById(id)
+    public void deactivateAdminProduct(UUID productId) {
+        Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
         product.setActive(false);
+        productRepository.save(product);
     }
 
     private Category lockActiveCategory(UUID categoryId) {

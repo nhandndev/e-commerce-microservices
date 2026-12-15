@@ -46,11 +46,12 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ApiResponse<UserResponse> me() {
-        return ApiResponse.<UserResponse>builder()
+    public ResponseEntity<ApiResponse<UserResponse>> me() {
+        ApiResponse<UserResponse> response = ApiResponse.<UserResponse>builder()
                 .success(true)
                 .data(authService.getMe())
                 .build();
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/login")
@@ -104,8 +105,8 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken , HttpServletRequest request) {
-        if(refreshToken != null) {
+    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken, HttpServletRequest request) {
+        if (refreshToken != null) {
             requireTrustedOrigin(request.getHeader(HttpHeaders.ORIGIN));
         }
         authService.logout(refreshToken);

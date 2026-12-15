@@ -27,19 +27,21 @@ public class CategoryController {
     private final CategoryService categoryService;
 
     @GetMapping("/categories")
-    public ApiResponse<List<CategoryResponse>> listActiveCategories() {
-        return ApiResponse.<List<CategoryResponse>>builder()
+    public ResponseEntity<ApiResponse<List<CategoryResponse>>> listActiveCategories() {
+        ApiResponse<List<CategoryResponse>> response = ApiResponse.<List<CategoryResponse>>builder()
                 .success(true)
                 .data(categoryService.listActiveCategories())
                 .build();
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/admin/categories")
-    public ApiResponse<List<CategoryResponse>> listAdminCategories() {
-        return ApiResponse.<List<CategoryResponse>>builder()
+    public ResponseEntity<ApiResponse<List<CategoryResponse>>> listAdminCategories() {
+        ApiResponse<List<CategoryResponse>> response = ApiResponse.<List<CategoryResponse>>builder()
                 .success(true)
                 .data(categoryService.listAdminCategories())
                 .build();
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/admin/categories")
@@ -53,18 +55,19 @@ public class CategoryController {
     }
 
     @PutMapping("/admin/categories/{id}")
-    public ApiResponse<CategoryResponse> updateAdminCategory(
-            @PathVariable UUID id, @Valid @RequestBody CategoryRequest request) {
-        return ApiResponse.<CategoryResponse>builder()
+    public ResponseEntity<ApiResponse<CategoryResponse>> updateAdminCategory(
+            @PathVariable("id") UUID categoryId, @Valid @RequestBody CategoryRequest request) {
+        ApiResponse<CategoryResponse> response = ApiResponse.<CategoryResponse>builder()
                 .success(true)
                 .message("Category updated.")
-                .data(categoryService.updateAdminCategory(id, request))
+                .data(categoryService.updateAdminCategory(categoryId, request))
                 .build();
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/admin/categories/{id}")
-    public ResponseEntity<Void> deactivateAdminCategory(@PathVariable UUID id) {
-        categoryService.deactivateAdminCategory(id);
+    public ResponseEntity<Void> deactivateAdminCategory(@PathVariable("id") UUID categoryId) {
+        categoryService.deactivateAdminCategory(categoryId);
         return ResponseEntity.noContent().build();
     }
 }

@@ -44,8 +44,8 @@ public class CategoryService {
     }
 
     @Transactional
-    public CategoryResponse updateAdminCategory(UUID id, CategoryRequest request) {
-        Category category = categoryRepository.findById(id)
+    public CategoryResponse updateAdminCategory(UUID categoryId, CategoryRequest request) {
+        Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
         category.setName(request.getName().trim());
         Category savedCategory = categoryRepository.save(category);
@@ -53,13 +53,14 @@ public class CategoryService {
     }
 
     @Transactional
-    public void deactivateAdminCategory(UUID id) {
-        Category category = categoryRepository.findCategoryForUpdate(id)
+    public void deactivateAdminCategory(UUID categoryId) {
+        Category category = categoryRepository.findCategoryForUpdate(categoryId)
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
-        if (productRepository.existsByCategoryIdAndActiveTrue(id)) {
+        if (productRepository.existsByCategoryIdAndActiveTrue(categoryId)) {
             throw new AppException(ErrorCode.CONFLICT);
         }
         category.setActive(false);
+        categoryRepository.save(category);
     }
 
     private CategoryResponse buildCategoryResponse(Category category) {

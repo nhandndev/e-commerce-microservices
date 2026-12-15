@@ -20,53 +20,51 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
-
+@RequestMapping("/api/v1")
 public class OrderController {
     private final OrderService orderService;
 
-    @GetMapping("/api/v1/admin/orders")
+    @GetMapping("/admin/orders")
     public ResponseEntity<ApiResponse<PageResponse<OrderSummaryResponse>>> listAdminOrders(
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        PageResponse<OrderSummaryResponse> orders = orderService.listAdminOrders(status, page, size);
         ApiResponse<PageResponse<OrderSummaryResponse>> response = ApiResponse.<PageResponse<OrderSummaryResponse>>builder()
                 .success(true)
                 .message("Orders retrieved successfully.")
-                .data(orders)
+                .data(orderService.listAdminOrders(status, page, size))
                 .build();
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/api/v1/admin/orders/{id}")
-    public ResponseEntity<ApiResponse<OrderDetailResponse>> getAdminOrderDetail(@PathVariable UUID id) {
-        OrderDetailResponse order = orderService.getAdminOrderDetail(id);
+    @GetMapping("/admin/orders/{id}")
+    public ResponseEntity<ApiResponse<OrderDetailResponse>> getAdminOrderDetail(@PathVariable("id") UUID orderId) {
         ApiResponse<OrderDetailResponse> response = ApiResponse.<OrderDetailResponse>builder()
                 .success(true)
                 .message("Order retrieved successfully.")
-                .data(order)
+                .data(orderService.getAdminOrderDetail(orderId))
                 .build();
         return ResponseEntity.ok(response);
     }
 
-    @PatchMapping("/api/v1/admin/orders/{id}/status")
+    @PatchMapping("/admin/orders/{id}/status")
     public ResponseEntity<ApiResponse<OrderDetailResponse>> updateAdminOrderStatus(
-            @PathVariable UUID id, @Valid @RequestBody UpdateAdminOrderStatusRequest request) {
-        OrderDetailResponse order = orderService.updateAdminOrderStatus(id, request.getStatus());
+            @PathVariable("id") UUID orderId, @Valid @RequestBody UpdateAdminOrderStatusRequest request) {
         ApiResponse<OrderDetailResponse> response = ApiResponse.<OrderDetailResponse>builder()
                 .success(true)
                 .message("Order status updated.")
-                .data(order)
+                .data(orderService.updateAdminOrderStatus(orderId, request.getStatus()))
                 .build();
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/api/v1/orders")
+    @GetMapping("/orders")
     public ResponseEntity<ApiResponse<PageResponse<OrderSummaryResponse>>> listUserOrders(
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(defaultValue = "0") int page,
@@ -79,29 +77,27 @@ public class OrderController {
         return ResponseEntity.ok(apiResponse);
     }
 
-    @GetMapping("/api/v1/orders/{id}")
-    public ResponseEntity<ApiResponse<OrderDetailResponse>> getUserOrderDetail(@PathVariable UUID id) {
-        OrderDetailResponse order = orderService.getUserOrderDetail(id);
+    @GetMapping("/orders/{id}")
+    public ResponseEntity<ApiResponse<OrderDetailResponse>> getUserOrderDetail(@PathVariable("id") UUID orderId) {
         ApiResponse<OrderDetailResponse> apiResponse = ApiResponse.<OrderDetailResponse>builder()
                 .success(true)
                 .message("Order retrieved successfully.")
-                .data(order)
+                .data(orderService.getUserOrderDetail(orderId))
                 .build();
         return ResponseEntity.ok(apiResponse);
     }
 
-    @PostMapping("/api/v1/orders/{id}/cancel")
-    public ResponseEntity<ApiResponse<OrderDetailResponse>> cancelUserOrder(@PathVariable UUID id) {
-        OrderDetailResponse order = orderService.cancelUserOrder(id);
+    @PostMapping("/orders/{id}/cancel")
+    public ResponseEntity<ApiResponse<OrderDetailResponse>> cancelUserOrder(@PathVariable("id") UUID orderId) {
         ApiResponse<OrderDetailResponse> apiResponse = ApiResponse.<OrderDetailResponse>builder()
                 .success(true)
                 .message("Order cancelled.")
-                .data(order)
+                .data(orderService.cancelUserOrder(orderId))
                 .build();
         return ResponseEntity.ok(apiResponse);
     }
 
-    @PostMapping("/api/v1/orders/checkout")
+    @PostMapping("/orders/checkout")
     public ResponseEntity<ApiResponse<CheckoutResponse>> checkout(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CheckoutRequest checkoutRequest) {

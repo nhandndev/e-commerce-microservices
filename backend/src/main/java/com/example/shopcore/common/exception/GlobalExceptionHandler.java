@@ -70,14 +70,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             Exception exception, ErrorCode errorCode, HttpHeaders headers, WebRequest request,
             List<FieldViolation> errors
     ) {
+        String instance = null;
+        if (request instanceof ServletWebRequest servletRequest) {
+            instance = servletRequest.getRequest().getRequestURI();
+        }
+
         var status = errorCode.getHttpStatus();
         ErrorResponse body = ErrorResponse.builder()
                 .type("about:blank")
                 .title(status.getReasonPhrase())
                 .status(status.value())
                 .detail(errorCode.getMessage())
-                .instance(request instanceof ServletWebRequest servletRequest
-                        ? servletRequest.getRequest().getRequestURI() : null)
+                .instance(instance)
                 .code(errorCode.getCode())
                 .errors(errors)
                 .build();

@@ -36,19 +36,18 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort) {
-        PageResponse<ProductResponse> pageResponse = productService.listActiveProducts(name, page, size, sort);
         ApiResponse<PageResponse<ProductResponse>> response = ApiResponse.<PageResponse<ProductResponse>>builder()
                 .success(true)
-                .data(pageResponse)
+                .data(productService.listActiveProducts(name, page, size, sort))
                 .build();
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/products/{id}")
-    public ResponseEntity<ApiResponse<ProductResponse>> getActiveProduct(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<ProductResponse>> getActiveProductDetail(@PathVariable("id") UUID productId) {
         ApiResponse<ProductResponse> response = ApiResponse.<ProductResponse>builder()
                 .success(true)
-                .data(productService.getActiveProduct(id))
+                .data(productService.getActiveProductDetail(productId))
                 .build();
         return ResponseEntity.ok(response);
     }
@@ -63,10 +62,10 @@ public class ProductController {
     }
 
     @GetMapping("/admin/products/{id}")
-    public ResponseEntity<ApiResponse<AdminProductResponse>> getAdminProduct(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<AdminProductResponse>> getAdminProductDetail(@PathVariable("id") UUID productId) {
         ApiResponse<AdminProductResponse> response = ApiResponse.<AdminProductResponse>builder()
                 .success(true)
-                .data(productService.getAdminProduct(id))
+                .data(productService.getAdminProductDetail(productId))
                 .build();
         return ResponseEntity.ok(response);
     }
@@ -84,18 +83,18 @@ public class ProductController {
 
     @PutMapping("/admin/products/{id}")
     public ResponseEntity<ApiResponse<AdminProductResponse>> updateAdminProduct(
-            @PathVariable UUID id, @Valid @RequestBody UpdateAdminProductRequest request) {
+            @PathVariable("id") UUID productId, @Valid @RequestBody UpdateAdminProductRequest request) {
         ApiResponse<AdminProductResponse> response = ApiResponse.<AdminProductResponse>builder()
                 .success(true)
                 .message("Product updated.")
-                .data(productService.updateAdminProduct(id, request))
+                .data(productService.updateAdminProduct(productId, request))
                 .build();
         return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/admin/products/{id}")
-    public ResponseEntity<Void> deactivateAdminProduct(@PathVariable UUID id) {
-        productService.deactivateAdminProduct(id);
+    public ResponseEntity<Void> deactivateAdminProduct(@PathVariable("id") UUID productId) {
+        productService.deactivateAdminProduct(productId);
         return ResponseEntity.noContent().build();
     }
 }
