@@ -18,7 +18,7 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")
-    Optional<Order> findAndLockOrderById(@Param("id") UUID id);
+    Optional<Order> findOrderByIdWithWriteLock(@Param("id") UUID orderId);
 
     @Query("select o from Order o where o.userId = :userId")
     Page<Order> findAllByUserId(@Param("userId") UUID userId, Pageable pageable);
@@ -33,8 +33,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id and o.userId = :userId")
-    Optional<Order> findAndLockOrderByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
+    Optional<Order> findOrderByIdAndUserIdWithWriteLock(@Param("id") UUID orderId, @Param("userId") UUID userId);
 
     // Find the order that contains this order item.
-    Order findByOrderItems_Id(UUID id);
+    Order findOrderByOrderItems_Id(UUID orderItemId);
 }

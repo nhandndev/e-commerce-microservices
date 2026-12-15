@@ -66,7 +66,7 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public UserResponse getMe() {
+    public UserResponse getCurrentUserProfile() {
 
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         User user = userRepository.findById(userId)
@@ -89,7 +89,7 @@ public class AuthService {
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash()) || !user.isActive()) {
             throw new AppException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
-        return jwtService.issuePair(user);
+        return jwtService.issueAccessAndRefreshTokens(user);
     }
 
     @Transactional
@@ -98,8 +98,8 @@ public class AuthService {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }
 
-        JwtService.RefreshClaims refreshClaims = jwtService.readRefreshToken(refreshToken);
-        if (invalidatedTokens.invalidate(refreshClaims.refreshId(),refreshClaims.expiresAt()) == 0) {
+        JwtService.RefreshTokenClaims refreshClaims = jwtService.readRefreshToken(refreshToken);
+        if (invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.refreshTokenId(),refreshClaims.expiresAt()) == 0) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }//insert row = 0 is already have invalidatedToken
 
@@ -107,8 +107,8 @@ public class AuthService {
                 .filter(User -> User.isActive())
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_TOKEN_INVALID));
 
-        invalidatedTokens.invalidate(refreshClaims.accessId(), refreshClaims.expiresAt());
-        return jwtService.issuePair(user);
+        invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.accessTokenId(), refreshClaims.expiresAt());
+        return jwtService.issueAccessAndRefreshTokens(user);
     }
 
     @Transactional
@@ -116,9 +116,9 @@ public class AuthService {
         if(refreshToken == null || refreshToken.isBlank()) {
             return ;
         }
-        JwtService.RefreshClaims refreshClaims = jwtService.readRefreshToken(refreshToken);
-        invalidatedTokens.invalidate(refreshClaims.refreshId(), refreshClaims.expiresAt());
-        invalidatedTokens.invalidate(refreshClaims.accessId(), refreshClaims.expiresAt());
+        JwtService.RefreshTokenClaims refreshClaims = jwtService.readRefreshToken(refreshToken);
+        invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.refreshTokenId(), refreshClaims.expiresAt());
+        invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.accessTokenId(), refreshClaims.expiresAt());
         return;
     }
 }

@@ -7,7 +7,7 @@ import lombok.Getter;
 
 @Getter
 @Builder
-public class StockResultResponse {
+public class AdjustStockResponse {
     private final UUID productId;
     private final int stock;
     private final UUID adjustmentId;

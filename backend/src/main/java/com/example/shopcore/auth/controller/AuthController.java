@@ -46,10 +46,10 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<UserResponse>> me() {
+    public ResponseEntity<ApiResponse<UserResponse>> getCurrentUserProfile() {
         ApiResponse<UserResponse> response = ApiResponse.<UserResponse>builder()
                 .success(true)
-                .data(authService.getMe())
+                .data(authService.getCurrentUserProfile())
                 .build();
         return ResponseEntity.ok(response);
     }
@@ -62,7 +62,7 @@ public class AuthController {
         if (origin != null) {
             requireTrustedOrigin(origin);
         }
-        return tokenResponse(authService.login(loginRequest), "Login successful.", request);
+        return buildTokenResponseWithRefreshCookie(authService.login(loginRequest), "Login successful.", request);
     }
 
     @PostMapping("/refresh")
@@ -73,7 +73,7 @@ public class AuthController {
         if (refreshToken != null) {
             requireTrustedOrigin(request.getHeader(HttpHeaders.ORIGIN));
         }
-        return tokenResponse(authService.refresh(refreshToken), "Token refreshed.", request);
+        return buildTokenResponseWithRefreshCookie(authService.refresh(refreshToken), "Token refreshed.", request);
     }
 
     private void requireTrustedOrigin(String origin) {
@@ -82,7 +82,7 @@ public class AuthController {
         }
     }
 
-    private ResponseEntity<ApiResponse<AuthenticationResponse>> tokenResponse(
+    private ResponseEntity<ApiResponse<AuthenticationResponse>> buildTokenResponseWithRefreshCookie(
             AuthenticationResponse tokens, String message, HttpServletRequest request) {
         // Set a new refresh cookie after login or refresh.
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE, tokens.getRefreshToken())

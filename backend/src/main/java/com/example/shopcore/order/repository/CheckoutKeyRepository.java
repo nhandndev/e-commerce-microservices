@@ -8,5 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CheckoutKeyRepository extends JpaRepository<CheckoutKey, UUID> {
     // Find an earlier checkout using the key within this user's account.
-    Optional<CheckoutKey> findByUserIdAndIdemKey(UUID userId, String idemKey);
+    Optional<CheckoutKey> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 }

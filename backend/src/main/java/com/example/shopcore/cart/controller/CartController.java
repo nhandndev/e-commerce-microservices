@@ -20,11 +20,11 @@ import org.springframework.web.bind.annotation.*;
 public class CartController {
     private final CartService cartService;
     @GetMapping
-    public ResponseEntity<ApiResponse<CartResponse>> getMyCart() {
+    public ResponseEntity<ApiResponse<CartResponse>> getCurrentUserCart() {
         ApiResponse<CartResponse> response = ApiResponse.<CartResponse>builder()
                 .success(true)
                 .message("Get Cart Success")
-                .data(cartService.getMyCart())
+                .data(cartService.getCurrentUserCart())
                 .build();
         return ResponseEntity.ok(response);
     }
@@ -56,7 +56,7 @@ public class CartController {
 
         ApiResponse<CartResponse> response = ApiResponse.<CartResponse>builder()
                 .success(true)
-                .data(cartService.getMyCart())
+                .data(cartService.getCurrentUserCart())
                 .build();
         return ResponseEntity.ok(response);
     }

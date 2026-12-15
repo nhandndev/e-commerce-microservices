@@ -8,12 +8,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.example.shopcore.cart.dto.request.CartCleanUpRequest;
+import com.example.shopcore.cart.event.CheckoutCartCleanupEvent;
 import com.example.shopcore.cart.model.Cart;
 import com.example.shopcore.cart.model.CartItem;
 import com.example.shopcore.cart.repository.CartItemRepository;
 import com.example.shopcore.cart.repository.CartRepository;
 import com.example.shopcore.catalog.entity.Product;
+import com.example.shopcore.catalog.event.ProductChangedEvent;
 import com.example.shopcore.catalog.repository.ProductRepository;
 import com.example.shopcore.common.api.PageResponse;
 import com.example.shopcore.common.exception.AppException;
@@ -81,7 +82,7 @@ public class OrderService {
             orders = orderRepository.findAllByUserIdAndStatus(userId, status, pageRequest);
         }
 
-        return buildOrderSummaryPage(orders);
+        return buildOrderSummaryPageResponse(orders);
     }
 
     @Transactional(readOnly = true)
@@ -93,12 +94,12 @@ public class OrderService {
         Sort sort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
         PageRequest pageRequest = PageRequest.of(page, size, sort);
         if (status == null) {
-            return buildOrderSummaryPage(orderRepository.findAll(pageRequest));
+            return buildOrderSummaryPageResponse(orderRepository.findAll(pageRequest));
         }
-        return buildOrderSummaryPage(orderRepository.findAllByStatus(status, pageRequest));
+        return buildOrderSummaryPageResponse(orderRepository.findAllByStatus(status, pageRequest));
     }
 
-    private PageResponse<OrderSummaryResponse> buildOrderSummaryPage(Page<Order> orders) {
+    private PageResponse<OrderSummaryResponse> buildOrderSummaryPageResponse(Page<Order> orders) {
         List<OrderSummaryResponse> orderSummaryResponses = orders.stream()
                 .map(order -> buildOrderSummaryResponse(order))
                 .toList();
@@ -118,26 +119,26 @@ public class OrderService {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         Order order = orderRepository.findByIdAndUserId(orderId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        return buildOrderDetailResponse(order);
+        return loadOrderDetailResponse(order);
     }
 
     @Transactional(readOnly = true)
     public OrderDetailResponse getAdminOrderDetail(UUID orderId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
-        return buildOrderDetailResponse(order);
+        return loadOrderDetailResponse(order);
     }
 
     @Transactional
     public OrderDetailResponse updateAdminOrderStatus(UUID orderId, OrderStatus status) {
-        Order order = orderRepository.findAndLockOrderById(orderId)
+        Order order = orderRepository.findOrderByIdWithWriteLock(orderId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
         applyAdminOrderStatus(order, status);
         Order savedOrder = orderRepository.save(order);
-        return buildOrderDetailResponse(savedOrder);
+        return loadOrderDetailResponse(savedOrder);
     }
 
-    private OrderDetailResponse buildOrderDetailResponse(Order order) {
+    private OrderDetailResponse loadOrderDetailResponse(Order order) {
         // The Cancelled Orders tab uses the same detail API. Read its items from the cancelled items table.
         if (order.getStatus() == OrderStatus.CANCELLED) {
             return buildCancelledOrderDetailResponse(order);
@@ -159,7 +160,7 @@ public class OrderService {
                 .build();
     }
 
-    private OrderDetailResponse buildOrderDetailResponse(Order order, List<OrderItemResponse> orderItemResponse) {
+    private OrderDetailResponse buildOrderDetailResponse(Order order, List<OrderItemResponse> orderItemResponses) {
         return OrderDetailResponse.builder()
                 .orderId(order.getId())
                 .status(order.getStatus())
@@ -170,7 +171,7 @@ public class OrderService {
                 .recipientName(order.getRecipientName())
                 .phone(order.getPhone())
                 .addressLine(order.getAddressLine())
-                .items(orderItemResponse)
+                .items(orderItemResponses)
                 .build();
     }
 
@@ -195,15 +196,15 @@ public class OrderService {
         //Normalize cartItemIds
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         List<UUID> cartItemIds = checkoutRequest.getCartItemIds().stream().sorted((a, b) -> a.compareTo(b)).toList();
-        List<Object> checkoutIntent = buildIntentObject(cartItemIds, checkoutRequest);
-        byte[] intentHash = buildIntentHash(checkoutIntent);
-        Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByUserIdAndIdemKey(userId, idempotencyKey);
+        List<Object> checkoutIntent = buildCheckoutIntent(cartItemIds, checkoutRequest);
+        byte[] intentHash = calculateCheckoutIntentHash(checkoutIntent);
+        Optional<CheckoutKey> checkoutKey = checkoutKeyRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
         if (checkoutKey.isPresent()) {
-            return replayCheckout(checkoutKey.get(), intentHash, userId);
+            return getExistingCheckoutResponse(checkoutKey.get(), intentHash, userId);
         }
 
         //find cartItems belong to this user
-        Cart cart = cartRepository.findCartForUpdateByUserId(userId)
+        Cart cart = cartRepository.findCartWithWriteLockByUserId(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.EMPTY_CART));
         if (!cart.getVersion().equals(checkoutRequest.getCartVersion())) {
             throw new AppException(ErrorCode.CART_CHANGED);
@@ -234,6 +235,7 @@ public class OrderService {
             orderItems.add(orderItem);
             product.setStock(product.getStock() - cartItem.getQuantity());
             productRepository.save(product);
+            eventPublisher.publishEvent(new ProductChangedEvent(product.getId()));
         }
         //Total vnd
         Long totalVnd = calculateTotalVnd(orderItems);
@@ -261,17 +263,17 @@ public class OrderService {
         //Save New CheckOutKey
         CheckoutKey newCheckoutKey = CheckoutKey.builder()
                 .userId(userId)
-                .idemKey(idempotencyKey)
+                .idempotencyKey(idempotencyKey)
                 .intentHash(intentHash)
                 .orderId(order.getId())
                 .build();
         checkoutKeyRepository.save(newCheckoutKey);
 
         //Publish  Clean Cart Event Before CheckOut Commit Transaction
-        CartCleanUpRequest cartCleanUpRequest = CartCleanUpRequest.builder()
+        CheckoutCartCleanupEvent checkoutCartCleanupEvent = CheckoutCartCleanupEvent.builder()
                 .orderId(order.getId())
                 .build();
-        eventPublisher.publishEvent(cartCleanUpRequest);
+        eventPublisher.publishEvent(checkoutCartCleanupEvent);
 
         return CheckoutResponse.builder()
                 .orderId(order.getId())
@@ -283,7 +285,7 @@ public class OrderService {
     }
 
     // Return the old order when the user retries the same checkout.
-    private CheckoutResponse replayCheckout(CheckoutKey checkoutKey, byte[] intentHash, UUID userId) {
+    private CheckoutResponse getExistingCheckoutResponse(CheckoutKey checkoutKey, byte[] intentHash, UUID userId) {
         if (!Arrays.equals(checkoutKey.getIntentHash(), intentHash)) {
             throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT);
         }
@@ -299,7 +301,7 @@ public class OrderService {
     }
 
     // Gather the details that define the user's checkout, including the selected items.
-    public List<Object> buildIntentObject(List<UUID> selectedCartItemIds, CheckoutRequest checkoutRequest) {
+    public List<Object> buildCheckoutIntent(List<UUID> selectedCartItemIds, CheckoutRequest checkoutRequest) {
         return List.of(
                 selectedCartItemIds,
                 checkoutRequest.getCartVersion(),
@@ -311,7 +313,7 @@ public class OrderService {
     }
 
     // Give checkout retries a fingerprint so we can tell whether the request changed.
-    public byte[] buildIntentHash(List<Object> checkoutIntent) {
+    public byte[] calculateCheckoutIntentHash(List<Object> checkoutIntent) {
         try {
             byte[] checkoutJsonBytes = objectMapper.writeValueAsBytes(checkoutIntent);
             return MessageDigest.getInstance("SHA-256").digest(checkoutJsonBytes);
@@ -336,9 +338,9 @@ public class OrderService {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void removePurchasedItems(CartCleanUpRequest cartCleanUpRequest) {
+    public void removePurchasedCartItems(CheckoutCartCleanupEvent checkoutCartCleanupEvent) {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
-        Order order = orderRepository.findById(cartCleanUpRequest.getOrderId()).orElseThrow(
+        Order order = orderRepository.findById(checkoutCartCleanupEvent.getOrderId()).orElseThrow(
                 () -> new AppException(ErrorCode.ORDER_NOT_FOUND)
         );
         List<OrderItem> orderItems = order.getOrderItems();
@@ -354,7 +356,7 @@ public class OrderService {
     public OrderDetailResponse cancelUserOrder(UUID orderId) {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         // Lock the order so another cancel request waits for this one to finish.
-        Order order = orderRepository.findAndLockOrderByIdAndUserId(orderId, userId)
+        Order order = orderRepository.findOrderByIdAndUserIdWithWriteLock(orderId, userId)
                 .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
         // Return the cancelled order without restoring stock again.
@@ -379,6 +381,7 @@ public class OrderService {
 
             product.setStock((int) newStock);
             productRepository.save(product);
+            eventPublisher.publishEvent(new ProductChangedEvent(product.getId()));
         }
 
         cancelledOrderItemRepository.saveAll(cancelledOrderItems);

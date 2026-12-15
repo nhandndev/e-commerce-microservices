@@ -1,4 +1,4 @@
-package com.example.shopcore.cart.dto.request;
+package com.example.shopcore.cart.event;
 
 import lombok.Builder;
 import lombok.Getter;
@@ -9,6 +9,6 @@ import java.util.UUID;
 @Builder
 @Getter
 @Setter
-public class CartCleanUpRequest {
+public class CheckoutCartCleanupEvent {
     private UUID orderId;
 }

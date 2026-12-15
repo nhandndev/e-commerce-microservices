@@ -4,7 +4,7 @@ import java.util.UUID;
 
 import com.example.shopcore.inventory.dto.request.StockAdjustmentRequest;
 import com.example.shopcore.inventory.dto.response.StockAdjustmentResponse;
-import com.example.shopcore.inventory.dto.response.StockResultResponse;
+import com.example.shopcore.inventory.dto.response.AdjustStockResponse;
 import com.example.shopcore.inventory.service.InventoryService;
 import com.example.shopcore.common.api.ApiResponse;
 import com.example.shopcore.common.api.PageResponse;
@@ -27,9 +27,9 @@ public class InventoryController {
     private final InventoryService inventoryService;
 
     @PostMapping("/{id}")
-    public ResponseEntity<ApiResponse<StockResultResponse>> adjustStock(
+    public ResponseEntity<ApiResponse<AdjustStockResponse>> adjustStock(
             @PathVariable("id") UUID productId, @Valid @RequestBody StockAdjustmentRequest request) {
-        ApiResponse<StockResultResponse> response = ApiResponse.<StockResultResponse>builder()
+        ApiResponse<AdjustStockResponse> response = ApiResponse.<AdjustStockResponse>builder()
                 .success(true)
                 .message("Stock adjustment successful")
                 .data(inventoryService.adjustStock(productId, request))

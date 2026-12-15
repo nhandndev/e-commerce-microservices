@@ -54,7 +54,7 @@ public class CategoryService {
 
     @Transactional
     public void deactivateAdminCategory(UUID categoryId) {
-        Category category = categoryRepository.findCategoryForUpdate(categoryId)
+        Category category = categoryRepository.findCategoryByIdWithWriteLock(categoryId)
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
         if (productRepository.existsByCategoryIdAndActiveTrue(categoryId)) {
             throw new AppException(ErrorCode.CONFLICT);

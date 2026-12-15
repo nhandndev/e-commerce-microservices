@@ -13,5 +13,5 @@ public interface CartRepository extends JpaRepository<Cart, UUID> {
 
     // Let only one checkout prepare an order from this cart at a time.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Cart> findCartForUpdateByUserId(UUID userId);
+    Optional<Cart> findCartWithWriteLockByUserId(UUID userId);
 }

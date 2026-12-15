@@ -23,7 +23,7 @@ public class CheckoutKey {
     private UUID userId;
 
     @Column(name = "idem_key", nullable = false, length = 128)
-    private String idemKey;
+    private String idempotencyKey;
 
     @Column(name = "intent_hash", nullable = false)
     private byte[] intentHash;

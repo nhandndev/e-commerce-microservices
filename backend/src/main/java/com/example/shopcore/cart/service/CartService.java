@@ -32,7 +32,7 @@ public class CartService {
     private final CartRepository cartRepository;
     private final ProductRepository productRepository;
     @Transactional
-    public CartResponse getMyCart(){
+    public CartResponse getCurrentUserCart(){
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
 
         Optional<Cart> existingCart = cartRepository.findByUserId(userId);

@@ -33,49 +33,49 @@ public class JwtService {
     private final SecretKey signingKey;
     private final InvalidatedTokenRepository invalidatedTokens;
 
-    public AuthenticationResponse issuePair(User user) {
+    public AuthenticationResponse issueAccessAndRefreshTokens(User user) {
         Instant now = Instant.now();
-        String accessId = UUID.randomUUID().toString();
+        String accessTokenId = UUID.randomUUID().toString();
 
-        JWTClaimsSet access = claims(user, accessId, now, ACCESS_TTL)
+        JWTClaimsSet access = buildTokenClaims(user, accessTokenId, now, ACCESS_TTL)
                 .claim("token_use", "access")
                 .claim("roles", user.getRoles().stream().map(role -> role.getRoleName().name()).toList())
                 .build();
-        JWTClaimsSet refresh = claims(user, UUID.randomUUID().toString(), now, REFRESH_TTL)
+        JWTClaimsSet refresh = buildTokenClaims(user, UUID.randomUUID().toString(), now, REFRESH_TTL)
                 .claim("token_use", "refresh")
-                .claim("access_jti", accessId)
+                .claim("access_jti", accessTokenId)
                 .build();
 
         return AuthenticationResponse.builder()
-                .accessToken(sign(access))
-                .refreshToken(sign(refresh))
+                .accessToken(signToken(access))
+                .refreshToken(signToken(refresh))
                 .authenticated(true)
                 .build();
     }
 
     public JWTClaimsSet readAccessToken(String token) {
-        JWTClaimsSet claims = readToken(token, "access");
+        JWTClaimsSet claims = parseAndValidateToken(token, "access");
         if (invalidatedTokens.existsById(claims.getJWTID())) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }
         return claims;
     }
 
-    public RefreshClaims readRefreshToken(String token) {
-        JWTClaimsSet claims = readToken(token, "refresh");
+    public RefreshTokenClaims readRefreshToken(String token) {
+        JWTClaimsSet claims = parseAndValidateToken(token, "refresh");
         try {
-            String accessId = claims.getStringClaim("access_jti");
-            if (accessId == null) {
+            String accessTokenId = claims.getStringClaim("access_jti");
+            if (accessTokenId == null) {
                 throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
             }
-            return new RefreshClaims(UUID.fromString(claims.getSubject()), claims.getJWTID(),
-                    accessId, claims.getExpirationTime().toInstant());
+            return new RefreshTokenClaims(UUID.fromString(claims.getSubject()), claims.getJWTID(),
+                    accessTokenId, claims.getExpirationTime().toInstant());
         } catch (ParseException | IllegalArgumentException exception) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }
     }
 
-    private JWTClaimsSet readToken(String token, String expectedUse) {
+    private JWTClaimsSet parseAndValidateToken(String token, String expectedUse) {
         if (token == null || token.isBlank()) {
             throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
         }
@@ -103,16 +103,16 @@ public class JwtService {
         }
     }
 
-    private JWTClaimsSet.Builder claims(User user, String id, Instant now, Duration ttl) {
+    private JWTClaimsSet.Builder buildTokenClaims(User user, String tokenId, Instant issuedAt, Duration tokenLifetime) {
         return new JWTClaimsSet.Builder()
-                .jwtID(id)
+                .jwtID(tokenId)
                 .issuer(ISSUER)
                 .subject(user.getId().toString())
-                .issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plus(ttl)));
+                .issueTime(Date.from(issuedAt))
+                .expirationTime(Date.from(issuedAt.plus(tokenLifetime)));
     }
 
-    private String sign(JWTClaimsSet claims) {
+    private String signToken(JWTClaimsSet claims) {
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         try {
             jwt.sign(new MACSigner(signingKey.getEncoded()));
@@ -122,5 +122,5 @@ public class JwtService {
         }
     }
 
-    public record RefreshClaims(UUID userId, String refreshId, String accessId, Instant expiresAt) {}
+    public record RefreshTokenClaims(UUID userId, String refreshTokenId, String accessTokenId, Instant expiresAt) {}
 }

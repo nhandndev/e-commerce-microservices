@@ -6,7 +6,7 @@ import com.example.shopcore.catalog.entity.Product;
 import com.example.shopcore.catalog.event.ProductChangedEvent;
 import com.example.shopcore.inventory.dto.request.StockAdjustmentRequest;
 import com.example.shopcore.inventory.dto.response.StockAdjustmentResponse;
-import com.example.shopcore.inventory.dto.response.StockResultResponse;
+import com.example.shopcore.inventory.dto.response.AdjustStockResponse;
 import com.example.shopcore.inventory.entity.StockAdjustment;
 import com.example.shopcore.inventory.repository.StockAdjustmentRepository;
 import com.example.shopcore.catalog.repository.ProductRepository;
@@ -30,7 +30,7 @@ public class InventoryService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public StockResultResponse adjustStock(UUID productId, StockAdjustmentRequest request) {
+    public AdjustStockResponse adjustStock(UUID productId, StockAdjustmentRequest request) {
         if (request.getDelta() == 0) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -54,7 +54,7 @@ public class InventoryService {
                 .build();
         stockAdjustment = stockAdjustmentRepository.save(stockAdjustment);
         eventPublisher.publishEvent(new ProductChangedEvent(product.getId()));
-        return StockResultResponse.builder()
+        return AdjustStockResponse.builder()
                 .productId(product.getId())
                 .stock(product.getStock())
                 .adjustmentId(stockAdjustment.getId())

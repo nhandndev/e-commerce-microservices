@@ -14,7 +14,7 @@ import org.springframework.data.repository.query.Param;
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Category c where c.id = :id")
-    Optional<Category> findCategoryForUpdate(@Param("id") UUID id);
+    Optional<Category> findCategoryByIdWithWriteLock(@Param("id") UUID categoryId);
 
     List<Category> findAllByActiveTrueOrderByNameAscIdAsc();
 }
