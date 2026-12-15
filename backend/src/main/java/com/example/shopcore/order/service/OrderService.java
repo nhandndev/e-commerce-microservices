@@ -336,7 +336,7 @@ public class OrderService {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    private void removePurchasedItems(CartCleanUpRequest cartCleanUpRequest) {
+    public void removePurchasedItems(CartCleanUpRequest cartCleanUpRequest) {
         UUID userId = UUID.fromString(SecurityContextHolder.getContext().getAuthentication().getName());
         Order order = orderRepository.findById(cartCleanUpRequest.getOrderId()).orElseThrow(
                 () -> new AppException(ErrorCode.ORDER_NOT_FOUND)
