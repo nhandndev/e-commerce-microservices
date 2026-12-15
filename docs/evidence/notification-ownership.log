@@ -1,0 +1,21 @@
+Trích từ .lab/V1/M09/S03/T02-NOTIFICATION-OWNERSHIP/material/notification-ownership.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+M09.S03.T02 | Notification inbox | isolated PostgreSQL and Redis
+GET /api/v1/notifications?page=0&size=1 -> 200
+A totals and first ID when timestamps match: (2, 2, '90000000-0000-4000-8000-000000000001') (expected (2, 2, '90000000-0000-4000-8000-000000000001'))
+GET /api/v1/notifications?page=1&size=1 -> 200
+A second ID: '10000000-0000-4000-8000-000000000001' (expected '10000000-0000-4000-8000-000000000001')
+GET /api/v1/notifications -> 200
+B sees only B: (1, ['B created']) (expected (1, ['B created']))
+GET /api/v1/notifications -> 200
+Empty inbox: (0, []) (expected (0, []))
+GET /api/v1/notifications?page=-1 -> 400
+Invalid paging error code: 'ERR-0400' (expected 'ERR-0400')
+GET /api/v1/notifications?size=0 -> 400
+Invalid paging error code: 'ERR-0400' (expected 'ERR-0400')
+GET /api/v1/notifications?size=101 -> 400
+Invalid paging error code: 'ERR-0400' (expected 'ERR-0400')
+GET /api/v1/notifications -> 401
+GET /api/v1/notifications -> 403
+PASS: ownership, stable pagination, empty inbox, invalid paging, guest and admin.

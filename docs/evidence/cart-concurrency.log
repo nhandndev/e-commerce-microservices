@@ -1,0 +1,14 @@
+Trích từ .lab/V1/M07/S03/T02-CONCURRENT-CART-UPDATE/material/cart-concurrency.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+M07.S03.T02 | Concurrent Cart update | temporary PostgreSQL
+POST /api/v1/cart/items -> HTTP 200
+BEFORE PUT: quantity=2, version=0, items=1
+Lab trigger: pause the cart UPDATE for 1.5 seconds to overlap both PUT requests.
+PUT A: requested quantity=3, HTTP 200, errorCode=None
+PUT B: requested quantity=4, HTTP 409, errorCode=ERR-0409
+AFTER PUT: quantity=3, version=1, items=1
+PASS: request A won, losing update rolled back, version increased by 1.
+DELETE /api/v1/cart -> HTTP 200
+AFTER DELETE: quantity=0, version=2, items=0
+PASS: POST setup, concurrent PUT, and DELETE cleanup.

@@ -1,0 +1,32 @@
+Trích từ .lab/V1/M06/S03/T02-EVICT-AFTER-COMMIT/material/product-cache-eviction.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+M06.S03.T02 | Product cache eviction | isolated PostgreSQL and Redis
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Initial price: 250000 (expected 250000)
+PUT /api/v1/admin/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Price update commit evicts key: '0' (expected '0')
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Reloaded price: 300000 (expected 300000)
+PUT /api/v1/admin/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 500
+Rollback preserves the cached JSON: '{"id":"641c9f53-af4e-480f-9736-e0be401eb038","sku":"LAB-CACHE","name":"Demo Keyboard","description":null,"categoryId":"a6c02692-8047-4e95-ac0b-d730c81f42c1","priceVnd":300000,"stock":8}' (expected '{"id":"641c9f53-af4e-480f-9736-e0be401eb038","sku":"LAB-CACHE","name":"Demo Keyboard","description":null,"categoryId":"a6c02692-8047-4e95-ac0b-d730c81f42c1","priceVnd":300000,"stock":8}')
+Rollback preserves PostgreSQL price: '300000' (expected '300000')
+POST /api/v1/admin/stock-adjustments/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 201
+Stock adjustment commit evicts key: '0' (expected '0')
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Reloaded stock after adjustment: 10 (expected 10)
+POST /api/v1/cart/items -> 200
+GET /api/v1/cart -> 200
+POST /api/v1/orders/checkout -> 200
+Checkout commit evicts key: '0' (expected '0')
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Reloaded stock after checkout: 8 (expected 8)
+POST /api/v1/orders/c2b3f613-62cd-42ba-9b45-0152ed380e0f/cancel -> 200
+Cancellation commit evicts key: '0' (expected '0')
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 200
+Reloaded stock after cancellation: 10 (expected 10)
+DELETE /api/v1/admin/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 204
+Deactivation commit evicts key: '0' (expected '0')
+GET /api/v1/products/641c9f53-af4e-480f-9736-e0be401eb038 -> 404
+Inactive product stays out of the cache: '0' (expected '0')
+PASS: update, rollback after event publication, stock adjustment, checkout, cancellation, deactivation.

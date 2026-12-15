@@ -1,0 +1,12 @@
+Trích từ .lab/V1/M05/S03/T02-LAST-ITEM-CONCURRENCY/material/last-item-concurrency.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+Last item concurrency | PostgreSQL temporary database
+Two HTTP requests start together. A test-only trigger delays stock UPDATE by 1.5s.
+POST /api/v1/admin/stock-adjustments/products/33333333-3333-4333-8333-333333333333, delta=-1 for both requests
+BEFORE: stock=1, version=0, history=0
+Request A: HTTP 201
+Request B: HTTP 409
+AFTER: stock=0, version=1, history=1
+History rows added: 1
+PASS: one adjustment succeeded, stock is 0, and exactly one audit row was committed.

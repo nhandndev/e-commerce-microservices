@@ -1,0 +1,13 @@
+Trích từ .lab/V1/M08/S07/T02-ADMIN-ORDER-API/material/order-flow.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+Shopcore Order flow | isolated PostgreSQL | fixtures only
+POST /api/v1/cart/items -> 200
+POST /api/v1/cart/items -> 200
+GET /api/v1/cart -> 200
+POST /api/v1/orders/checkout -> 200
+POST /api/v1/cart/items -> 200
+GET /api/v1/cart -> 200
+POST /api/v1/orders/checkout -> 200
+Stock after two checkouts: '94' (expected '96')
+ERROR: Stock after two checkouts did not match.

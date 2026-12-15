@@ -1,0 +1,20 @@
+Trích từ .lab/V1/M08/S03/T02-CHECKOUT-TRANSACTION/material/checkout-transaction.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+M08.S03.T02 | Checkout transaction | temporary PostgreSQL
+DB columns: orders | order_items | checkout_keys | stock P | stock Q
+Before checkout: 0|0|0|100|1
+Checkout P only: (200, 200000)
+Selected product in order_items: 33333333-3333-4333-8333-333333333333
+After checkout P: 1|1|1|98|1
+Replay returns same order: (200, True)
+Replay with a different selection: (409, 'IDEMPOTENCY_CONFLICT')
+Insufficient stock: (409, 'INV-3002')
+After insufficient stock: 1|1|1|98|1
+Forced error while saving checkout key: 500
+After forced rollback: 1|1|1|98|1
+Last-item buyer 1: HTTP 200, code=None
+Last-item buyer 2: HTTP 409, code=ERR-0409
+Last-item statuses: [200, 409]
+After last-item race: 2|2|2|98|0
+PASS: selected items, replay, insufficient stock, forced rollback, and last-item race.

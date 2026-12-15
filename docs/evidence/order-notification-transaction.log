@@ -1,0 +1,32 @@
+Trích từ .lab/V1/M09/S03/T01-ORDER-NOTIFICATION-TRANSACTION/material/order-notification-transaction.log
+HTTP response body đã được lược bỏ. Kết quả từ lần chạy Lab đã lưu.
+
+M09.S03.T01 | Order notifications | isolated PostgreSQL and Redis
+POST /api/v1/cart/items -> 200
+GET /api/v1/cart -> 200
+Case 1: force checkout rollback at commit.
+POST /api/v1/orders/checkout -> 500
+Checkout rollback notification count: '0' (expected '0')
+Checkout rollback order count: '0' (expected '0')
+Checkout rollback stock: '8' (expected '8')
+Checkout rollback key count: '0' (expected '0')
+Case 2: successful checkout and replay.
+POST /api/v1/orders/checkout -> 200
+Successful checkout notification rows: ['ORDER_CREATED'] (expected ['ORDER_CREATED'])
+POST /api/v1/orders/checkout -> 200
+Replay returns original order: '5fd50689-afcb-4108-9b1d-6cdba6d06bb4' (expected '5fd50689-afcb-4108-9b1d-6cdba6d06bb4')
+Checkout replay notification rows: ['ORDER_CREATED'] (expected ['ORDER_CREATED'])
+Stock after checkout and replay: '6' (expected '6')
+Case 3: force cancellation rollback at commit.
+POST /api/v1/orders/5fd50689-afcb-4108-9b1d-6cdba6d06bb4/cancel -> 500
+Cancel rollback notification rows: ['ORDER_CREATED'] (expected ['ORDER_CREATED'])
+Cancel rollback order status: 'PENDING' (expected 'PENDING')
+Cancel rollback stock: '6' (expected '6')
+Case 4: successful cancellation and repeated cancellation.
+POST /api/v1/orders/5fd50689-afcb-4108-9b1d-6cdba6d06bb4/cancel -> 200
+Successful cancel notification rows: ['ORDER_CANCELLED', 'ORDER_CREATED'] (expected ['ORDER_CANCELLED', 'ORDER_CREATED'])
+POST /api/v1/orders/5fd50689-afcb-4108-9b1d-6cdba6d06bb4/cancel -> 200
+Repeated cancel notification rows: ['ORDER_CANCELLED', 'ORDER_CREATED'] (expected ['ORDER_CANCELLED', 'ORDER_CREATED'])
+Final total notification rows: '2' (expected '2')
+Stock restored exactly once: '8' (expected '8')
+PASS: create, replay, cancel, repeated cancel and both rollback cases.

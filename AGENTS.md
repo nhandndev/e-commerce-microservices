@@ -28,3 +28,10 @@ SRS quyết định nghiệp vụ, API quyết định wire contract, database/a
 - Mỗi Task đã mở có một thư mục riêng chứa `material/` chữ thường. Ví dụ `.lab/V1/M02/S01/T01-DTO-MAPPING/material/`. Để học liệu ngay tại Task đang dùng, gồm snippet, DTO/entity mẫu, patch/config, JSON request/response, SQL/DBML hoặc input cần thiết theo bài. Chỉ tạo loại file Task thực sự dùng.
 - `material/README.md` liệt kê file, vai trò, đường dẫn đích và cách dùng. Đặt JSON/fixture trong `material/fixtures/` nếu có nhiều mẫu. Đặt lời giải hoàn chỉnh trong `material/solution/` để người học tự thử và nhận hint trước.
 - Link từ hướng dẫn và kiểm chứng tới material đúng Task. Khi dùng code upstream, ghi commit, đường dẫn, symbol và license. Dùng dữ liệu demo, kiểm tra đường dẫn và JSON/patch, ghi rõ expected hay observed. Material thuộc Lab, nằm ngoài Maven source root và không tự áp dụng vào dự án.
+
+## README tổng của dự án
+
+- README ở root mở đầu bằng mục đích dự án, kiến trúc đang chạy, nghiệp vụ đã triển khai và tiến độ có ngày cập nhật.
+- Ghi công nghệ có trong source hoặc cấu hình, cách chạy local, cấu hình mẫu và tài khoản demo khi có. Đưa toàn bộ roadmap theo thứ tự học, ghi rõ module đã triển khai, mục còn chờ kiểm chứng và phase tương lai.
+- Với mỗi ca kiểm chứng quan trọng, ghi kịch bản, kết quả quan sát và link tương đối đến log. Ca concurrency ghi HTTP status từng request, trạng thái trước/sau và số bản ghi phát sinh nếu có. Nếu log gốc ở `.lab/`, dùng trích đoạn đã lọc ở `docs/evidence/` cho README trên GitHub. Bỏ token, secret và dữ liệu cá nhân. Ghi rõ ca lỗi hoặc ca chưa chạy.
+- Đối chiếu source, roadmap, tiến độ và log trước khi cập nhật README. Giữ chi tiết từng task trong tài liệu task.
