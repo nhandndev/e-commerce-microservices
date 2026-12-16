@@ -2,6 +2,7 @@ package com.example.shopcore.common.config;
 
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.List;
 
 import javax.crypto.SecretKey;
@@ -22,10 +23,12 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -33,7 +36,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class SecurityConfig {
     private static final String[] PUBLIC_POST_PATHS = {
-            "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"
+            "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+            "/oauth2/token"
     };
     private static final String[] PUBLIC_GET_PATHS = {
             "/actuator/health", "/actuator/info", "/api/v1/categories", "/api/v1/products", "/api/v1/products/*"
@@ -61,6 +65,7 @@ public class SecurityConfig {
 
     private static final String[] CSRF_IGNORED_PATHS = {
             "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+            "/oauth2/token",
             "/api/v1/admin/categories", "/api/v1/admin/categories/*",
             "/api/v1/admin/products", "/api/v1/admin/products/*",
             "/api/v1/admin/stock-adjustments/products/*",
@@ -71,14 +76,10 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, UrlBasedCorsConfigurationSource corsConfigurationSource) throws Exception {
-        var roles = new JwtGrantedAuthoritiesConverter();
-        roles.setAuthoritiesClaimName("roles");
-        roles.setAuthorityPrefix("ROLE_");
-
-        var converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(roles);
-
+            HttpSecurity http,
+            UrlBasedCorsConfigurationSource corsConfigurationSource,
+            JwtDecoder jwtDecoder,
+            JwtAuthenticationConverter converter) throws Exception {
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(csrf -> csrf.ignoringRequestMatchers(CSRF_IGNORED_PATHS))
@@ -90,11 +91,42 @@ public class SecurityConfig {
                         .requestMatchers(ADMIN_ONLY_PATHS).hasRole("ADMIN")
                         .requestMatchers(CATALOG_MANAGEMENT_PATHS).hasAnyRole("PRODUCT_MANAGER", "ADMIN")
                         .requestMatchers(USER_CART_PATHS).hasRole("USER")
+                        .requestMatchers("/api/v1/auth/me").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, USER_GET_PATHS).hasRole("USER")
                         .requestMatchers(HttpMethod.POST, USER_POST_PATHS).hasRole("USER")
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
+                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
+                                .decoder(jwtDecoder)
+                                .jwtAuthenticationConverter(converter)))
                 .build();
+    }
+
+    @Bean
+    public JwtAuthenticationConverter jwtAuthenticationConverter() {
+        var userRoles = new JwtGrantedAuthoritiesConverter();
+        userRoles.setAuthoritiesClaimName("roles");
+        userRoles.setAuthorityPrefix("ROLE_");
+
+        var serviceScopes = new JwtGrantedAuthoritiesConverter();
+        serviceScopes.setAuthoritiesClaimName("scope");
+        serviceScopes.setAuthorityPrefix("SCOPE_");
+
+        var converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> getAuthorities(jwt, userRoles, serviceScopes));
+        return converter;
+    }
+
+    private Collection<GrantedAuthority> getAuthorities(
+            Jwt jwt,
+            JwtGrantedAuthoritiesConverter userRoles,
+            JwtGrantedAuthoritiesConverter serviceScopes) {
+        if ("USER".equals(jwt.getClaimAsString("actor_type"))) {
+            return userRoles.convert(jwt);
+        }
+        if ("SERVICE".equals(jwt.getClaimAsString("actor_type"))) {
+            return serviceScopes.convert(jwt);
+        }
+        return List.of();
     }
 
     @Bean
@@ -127,7 +159,7 @@ public class SecurityConfig {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(JwtService.ISSUER),
                 jwt -> {
-                    if ("access".equals(jwt.getClaimAsString("token_use"))
+                    if (isSupportedToken(jwt)
                             && jwt.getExpiresAt() != null && jwt.getExpiresAt().isAfter(Instant.now())
                             && jwt.getId() != null && !invalidatedTokens.existsById(jwt.getId())) {
                         return OAuth2TokenValidatorResult.success();
@@ -135,6 +167,13 @@ public class SecurityConfig {
                     return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
                 }));
         return decoder;
+    }
+
+    private boolean isSupportedToken(Jwt jwt) {
+        String actorType = jwt.getClaimAsString("actor_type");
+        String tokenType = jwt.getClaimAsString("token_type");
+        return ("USER".equals(actorType) && "access".equals(tokenType))
+                || ("SERVICE".equals(actorType) && "service".equals(tokenType));
     }
 
     @Bean

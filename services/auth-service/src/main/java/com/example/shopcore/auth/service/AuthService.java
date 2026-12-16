@@ -1,18 +1,23 @@
 package com.example.shopcore.auth.service;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
 import com.example.shopcore.auth.dto.request.LoginRequest;
 import com.example.shopcore.auth.dto.request.RegisterRequest;
+import com.example.shopcore.auth.dto.request.ServiceTokenRequest;
 import com.example.shopcore.auth.dto.response.AuthenticationResponse;
+import com.example.shopcore.auth.dto.response.ServiceTokenResponse;
 import com.example.shopcore.auth.dto.response.UserResponse;
 import com.example.shopcore.auth.entity.Role;
+import com.example.shopcore.auth.entity.ServiceClient;
 import com.example.shopcore.auth.entity.User;
 import com.example.shopcore.auth.enums.RoleName;
 import com.example.shopcore.auth.repository.InvalidatedTokenRepository;
 import com.example.shopcore.auth.repository.RoleRepository;
+import com.example.shopcore.auth.repository.ServiceClientRepository;
 import com.example.shopcore.auth.repository.UserRepository;
 import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
@@ -31,6 +36,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final InvalidatedTokenRepository invalidatedTokens;
+    private final ServiceClientRepository serviceClientRepository;
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
@@ -120,5 +126,39 @@ public class AuthService {
         invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.refreshTokenId(), refreshClaims.expiresAt());
         invalidatedTokens.insertInvalidatedTokenIfAbsent(refreshClaims.accessTokenId(), refreshClaims.expiresAt());
         return;
+    }
+    public ServiceTokenResponse createServiceToken(ServiceTokenRequest request) {
+        if (!"client_credentials".equals(request.getGrantType())) {
+            throw new AppException(ErrorCode.SERVICE_GRANT_TYPE_INVALID);
+        }
+
+        ServiceClient serviceClient = serviceClientRepository
+                .findByClientIdAndActiveTrue(request.getClientId())
+                .orElseThrow(() -> new AppException(ErrorCode.SERVICE_CLIENT_NOT_FOUND));
+
+        if (!passwordEncoder.matches(request.getClientSecret(), serviceClient.getClientSecretHash())) {
+            throw new AppException(ErrorCode.SERVICE_CLIENT_SECRET_INVALID);
+        }
+
+        if (!hasRequestedScope(request.getScope(), serviceClient.getScopes())) {
+            throw new AppException(ErrorCode.SERVICE_SCOPE_NOT_ALLOWED);
+        }
+
+        String serviceToken = jwtService.issueServiceToken(request.getClientId(), request.getScope());
+        return ServiceTokenResponse.builder()
+                .accessToken(serviceToken)
+                .tokenType("Bearer")
+                .expiresIn(300) // second
+                .scope(request.getScope())
+                .build();
+    }
+
+    public boolean hasRequestedScope(String requestedScope, String allowedScopes) {
+        if(requestedScope == null || allowedScopes == null || allowedScopes.isEmpty()) {
+            throw new AppException(ErrorCode.SERVICE_SCOPE_NOT_ALLOWED);
+        }
+        List<String> requestedScopesList = Arrays.asList(requestedScope.split(" "));
+        List<String> allowedScopesList = Arrays.asList(allowedScopes.split(" "));
+        return allowedScopesList.containsAll(requestedScopesList);
     }
 }

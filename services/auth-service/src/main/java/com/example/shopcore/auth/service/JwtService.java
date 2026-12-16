@@ -38,11 +38,13 @@ public class JwtService {
         String accessTokenId = UUID.randomUUID().toString();
 
         JWTClaimsSet access = buildTokenClaims(user, accessTokenId, now, ACCESS_TTL)
-                .claim("token_use", "access")
+                .claim("actor_type", "USER")
+                .claim("token_type", "access")
                 .claim("roles", user.getRoles().stream().map(role -> role.getRoleName().name()).toList())
                 .build();
         JWTClaimsSet refresh = buildTokenClaims(user, UUID.randomUUID().toString(), now, REFRESH_TTL)
-                .claim("token_use", "refresh")
+                .claim("actor_type", "USER")
+                .claim("token_type", "refresh")
                 .claim("access_jti", accessTokenId)
                 .build();
 
@@ -51,6 +53,21 @@ public class JwtService {
                 .refreshToken(signToken(refresh))
                 .authenticated(true)
                 .build();
+    }
+
+    public String issueServiceToken(String clientId, String scope) {
+        Instant now = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .subject(clientId)
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plus(Duration.ofMinutes(5))))
+                .claim("actor_type", "SERVICE")
+                .claim("token_type", "service")
+                .claim("scope", scope)
+                .build();
+        return signToken(claims);
     }
 
     public JWTClaimsSet readAccessToken(String token) {
@@ -88,7 +105,7 @@ public class JwtService {
             }
 
             JWTClaimsSet claims = jwt.getJWTClaimsSet();
-            if (!ISSUER.equals(claims.getIssuer()) || !expectedUse.equals(claims.getStringClaim("token_use"))
+            if (!ISSUER.equals(claims.getIssuer()) || !expectedUse.equals(claims.getStringClaim("token_type"))
                     || claims.getSubject() == null || claims.getJWTID() == null
                     || claims.getExpirationTime() == null) {
                 throw new AppException(ErrorCode.AUTH_TOKEN_INVALID);
