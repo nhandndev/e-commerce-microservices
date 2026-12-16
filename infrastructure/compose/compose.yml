@@ -51,8 +51,25 @@ services:
       timeout: 3s
       retries: 12
 
+  postgres-catalog:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_DB: shopcore_catalog_lab
+      POSTGRES_USER: catalog_admin
+      POSTGRES_PASSWORD: catalog_admin
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - postgres-catalog-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catalog_admin -d shopcore_catalog_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
 volumes:
   postgres-data:
   redis-data:
   redisinsight-data:
   postgres-auth-data:
+  postgres-catalog-data:
