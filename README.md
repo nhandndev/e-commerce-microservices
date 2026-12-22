@@ -152,9 +152,11 @@ The following excerpts record earlier lab runs using isolated PostgreSQL and dem
 | Two buyers check out the last item | `200` and `409`. The last unit was sold once and one order was added. The log also records replay and rollback after a forced key-write failure. | [Checkout transaction](docs/evidence/checkout-transaction.log) |
 | Two checkout requests reuse one idempotency key | Both returned `200` with the same order ID. One order and one checkout key were saved. Stock went from 10 to 8 and only the unselected item remained. | [Checkout replay verification](docs/evidence/checkout-same-key.md) |
 | Cache invalidation | Product updates, stock changes, checkout, cancellation, and deactivation evicted the key after commit. | [Redis eviction](docs/evidence/product-cache-eviction.log) |
+| Redis outage and recovery | Product detail returned `200` from PostgreSQL during the outage. Missing products returned `404`, and recovery recreated the cache key. | [Redis fallback verification](docs/evidence/redis-cache-regression.md) |
 | Transactional notifications | Replay created one notification, repeated cancellation restored stock once, and forced rollback preserved the prior state. | [Notification transaction](docs/evidence/order-notification-transaction.log) |
 | Inbox access | Users saw their own inbox. Guests received `401` and admins `403` on the customer inbox endpoint. | [Notification ownership](docs/evidence/notification-ownership.log) |
-| Combined order flow | The earlier run stopped after two checkouts with stock 94 against an expected 96. This standalone scenario was not rerun with the checkout fix. | [Order flow](docs/evidence/order-flow.log) |
+| Combined order flow | Latest rerun passed checkout, COD fulfillment, permissions, concurrent cancellation and cart retention. | [V1 regression](docs/evidence/v1-regression.md) |
+| V1 full regression and local latency | Maven 10/10 and 16 Lab runners passed on their final runs. The report records the checkout fixture correction and cache timing conditions. | [V1 regression and latency](docs/evidence/v1-regression.md) |
 
 ## Roadmap
 

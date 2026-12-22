@@ -1,0 +1,5 @@
+M11.S02.T01 | V1 backend HTTP filter | temporary PostgreSQL and Redis
+Baseline e90b36e plus working-tree HTTP logging filter
+method=GET path=/api/v1/products/0bdbc45c-44fe-4b83-b542-ceacfb77a409 status=200 durationMs=51
+method=GET path=/api/v1/products/ba09ca53-1e41-491e-b600-e254e0939996 status=404 durationMs=16
+PASS: one matching server log per product request with the observed HTTP status and a numeric duration.

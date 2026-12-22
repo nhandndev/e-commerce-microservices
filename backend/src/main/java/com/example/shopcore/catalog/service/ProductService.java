@@ -95,22 +95,25 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductResponse getActiveProductDetail(UUID productId) {
         String productDetailKey = PRODUCT_DETAIL_CACHE_PREFIX + productId;
-        String cachedProductDetail = stringRedisTemplate.opsForValue().get(productDetailKey);
         try {
+            String cachedProductDetail = stringRedisTemplate.opsForValue().get(productDetailKey);
             if (cachedProductDetail != null) {
                 return objectMapper.readValue(cachedProductDetail, ProductResponse.class);
             }
-            Product product = productRepository.findByIdAndActiveTrue(productId)
-                    .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
-            ProductResponse productResponse = buildProductResponse(product);
-            String jsonProductResponse = objectMapper.writeValueAsString(productResponse);
-            stringRedisTemplate.opsForValue().set(productDetailKey, jsonProductResponse , Duration.ofSeconds(60));
-            return productResponse;
-
-        } catch (JsonProcessingException exception) {
-            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
-
+        } catch (DataAccessException | JsonProcessingException exception) {
+            log.warn("Could not read product detail cache for {}. Reading from PostgreSQL.", productId);
         }
+
+        Product product = productRepository.findByIdAndActiveTrue(productId)
+                .orElseThrow(() -> new AppException(ErrorCode.PRODUCT_NOT_FOUND));
+        ProductResponse productResponse = buildProductResponse(product);
+        try {
+            String jsonProductResponse = objectMapper.writeValueAsString(productResponse);
+            stringRedisTemplate.opsForValue().set(productDetailKey, jsonProductResponse, Duration.ofSeconds(60));
+        } catch (DataAccessException | JsonProcessingException exception) {
+            log.warn("Could not cache product detail for {}.", productId);
+        }
+        return productResponse;
     }
 
     @Transactional(readOnly = true)

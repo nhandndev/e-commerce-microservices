@@ -1,0 +1,25 @@
+M11.S01.T03 | Isolated PostgreSQL and Redis | HEAD 09ebd84 plus working-tree changes
+PASS | Key absent before first request
+1. MISS | HTTP 200 | SQL product queries 1 | TTL 60 seconds
+PASS | MISS returns 200, runs one product query, and sets TTL
+PASS | Cached JSON equals API data
+2. HIT | HTTP 200 | SQL product queries 0 | TTL 60 seconds
+PASS | HIT returns 200 and the same product without querying PostgreSQL
+PASS | HIT keeps the original TTL
+Inactive product | HTTP 404 | SQL product queries 1 | TTL -2 seconds
+PASS | Inactive product returns 404 and creates no cache key
+Missing product | HTTP 404 | SQL product queries 1 | TTL -2 seconds
+PASS | Missing product returns 404 and creates no cache key
+Temporary Redis stopped.
+Redis down, active product | HTTP 200 | SQL product queries 1 | TTL None seconds
+PASS | Redis down: PostgreSQL returns active product
+Redis down, missing product | HTTP 404 | SQL product queries 1 | TTL None seconds
+PASS | Redis down: missing product still returns 404
+Redis recovered | HTTP 200 | SQL product queries 1 | TTL 54 seconds
+PASS | Recovery returns 200 and repopulates cache
+RESULT: 0 failed checks
+Initial price: 250000 (expected 250000)
+Price update commit evicts key: '0' (expected '0')
+Reloaded price: 300000 (expected 300000)
+Rollback preserves PostgreSQL price: '300000' (expected '300000')
+PASS: update, rollback after event publication, stock adjustment, checkout, cancellation, deactivation.

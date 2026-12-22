@@ -1,0 +1,15 @@
+M11.S02.T01 | V1 Actuator | isolated PostgreSQL and Redis
+Git HEAD: e90b36eb8171a3506a49479d855f003a99d48baf
+Health HTTP 200 | status=UP
+Demo login HTTP 200
+Existing product HTTP 200 | client duration=47.3 ms
+Missing product HTTP 404 | client duration=15.4 ms
+Metrics index HTTP 200 | names=104
+HTTP metric tags: [{"tag": "exception", "values": ["none"]}, {"tag": "method", "values": ["POST", "GET"]}, {"tag": "error", "values": ["none"]}, {"tag": "uri", "values": ["/actuator/health", "/api/v1/products/{id}", "/actuator/metrics", "/api/v1/auth/login"]}, {"tag": "outcome", "values": ["CLIENT_ERROR", "SUCCESS"]}, {"tag": "status", "values": ["404", "200"]}]
+http.server.requests GET HTTP 200 | Actuator HTTP 200 | unit=seconds | [{"statistic": "COUNT", "value": 4.0}, {"statistic": "TOTAL_TIME", "value": 0.34912471}, {"statistic": "MAX", "value": 0.267392292}]
+http.server.requests GET HTTP 404 | Actuator HTTP 200 | unit=seconds | [{"statistic": "COUNT", "value": 1.0}, {"statistic": "TOTAL_TIME", "value": 0.014421959}, {"statistic": "MAX", "value": 0.014421959}]
+hikaricp.connections.active | HTTP 200 | [{"statistic": "VALUE", "value": 0.0}]
+hikaricp.connections.idle | HTTP 200 | [{"statistic": "VALUE", "value": 10.0}]
+hikaricp.connections.pending | HTTP 200 | [{"statistic": "VALUE", "value": 0.0}]
+hikaricp.connections.max | HTTP 200 | [{"statistic": "VALUE", "value": 10.0}]
+PASS

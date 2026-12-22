@@ -1,0 +1,12 @@
+M11.S03.T01 | V1 packaging preflight
+Baseline: e90b36e with current V1 working-tree changes
+Docker daemon: 29.2.1
+Command (backend/ with Java 21): ./mvnw -o -DskipTests package
+[INFO] Tests are skipped.
+[INFO] --- spring-boot:3.5.16:repackage (repackage) @ shopcore ---
+[INFO] BUILD SUCCESS
+Artifact: backend/target/shopcore-0.0.1-SNAPSHOT.jar (74M)
+Build-Jdk-Spec: 21
+Main-Class: org.springframework.boot.loader.launch.JarLauncher
+Start-Class: com.example.shopcore.ShopcoreApplication
+Docker image build: NOT RUN (backend Dockerfile pending)

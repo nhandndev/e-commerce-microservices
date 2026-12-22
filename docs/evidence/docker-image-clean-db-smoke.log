@@ -1,0 +1,14 @@
+M11.S03.T02 — Docker image smoke on an isolated, empty PostgreSQL database
+Baseline: e90b36eb8171a3506a49479d855f003a99d48baf; image: shopcore:v1-local
+Setup: temporary Docker network, PostgreSQL 17.12 without a volume, temporary Shopcore container on 127.0.0.1:18081
+Initial Flyway state and migration result:
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  << Empty Schema >>
+  Successfully applied 12 migrations to schema "public", now at version v12 (execution time 00:00.051s)
+  Started ShopcoreApplication in 4.965 seconds (process running for 5.336)
+Post-start checks:
+  GET /actuator/health: HTTP 200
+  GET /api/v1/products?page=0&size=5: HTTP 200
+  Successful Flyway history rows: 12
+Result: PASS
+Note: An initial HTTP probe during application startup returned HTTP 000. Both checks passed after the Started ShopcoreApplication log line.

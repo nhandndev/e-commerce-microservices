@@ -1,0 +1,28 @@
+V1 regression | baseline e90b36e plus working-tree V1 changes
+Maven full --offline | JDK 21 | Tests run: 10, Failures: 0, Errors: 0, Skipped: 0 | BUILD SUCCESS
+
+Lab runners | final exits all 0
+run-actuator-metrics.command | PASS | Health UP, server HTTP 200/404 logs, HTTP and Hikari metrics
+run-cart-concurrency.command | PASS | One update won, losing update rolled back, version +1
+run-cart-ownership.command | PASS | Guest/admin blocked, user A cart unchanged after user B requests
+run-cart-version.command | PASS | 9/9 cases
+run-checkout-same-key.command | PASS | HTTP 200/200, same order ID, one order/key, stock A 10 -> 8
+run-checkout-transaction.command | PASS on rerun | Insufficient stock 409 INV-3002, forced failure 500 rolled back, last-item race 200/409
+run-last-item-concurrency.command | PASS | Stock 0, one new audit row
+run-notification-ownership.command | PASS | Ownership, pagination, empty inbox, invalid paging and role checks
+run-order-flow.command | PASS | Checkout, COD fulfillment, permissions, concurrent cancel, archived items and cart
+run-order-notification-transaction.command | PASS | Create, replay, cancel, repeated cancel and rollback
+run-product-cache-eviction.command | PASS | Update, rollback, stock adjustment, checkout, cancel and deactivate
+run-product-cache.command | PASS | Miss, hit, expiration and refill
+run-product-cache-stale.command | PASS | Direct SQL update 250000 -> 300000; cache served old price until TTL expired, then returned 300000
+run-product-explain.command | PASS | Seq Scan before index, Index Scan after index on demo table
+run-product-query-count.command | PASS | HTTP 200 for size=5; logged two SQL statements in this request window
+run-redis-cache-regression.command | PASS | Redis down: 200 active and 404 missing; Redis recovered and key rebuilt
+
+M11.S02.T02 | one demo product | sequential client timing
+warm cache | n=25 | HTTP 200=25 | p50=4.9 ms | p95=9.7 ms
+cache miss | n=25 | HTTP 200=25 | p50=19.6 ms | p95=42.4 ms
+
+Initial checkout transaction fixture reused a removed cart item and returned 404 ERR-0404.
+Rerun selected the remaining item for insufficient stock and added a fresh item for rollback.
+Same-key server-side lock wait and cache refill racing an update were not instrumented.
