@@ -209,9 +209,17 @@ public class OrderService {
         //find cartItems belong to this user
         Cart cart = cartRepository.findCartWithWriteLockByUserId(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.EMPTY_CART));
+
+        // Another checkout may have saved this key while we waited for the cart lock.
+        checkoutKey = checkoutKeyRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
+        if (checkoutKey.isPresent()) {
+            return getExistingCheckoutResponse(checkoutKey.get(), intentHash, userId);
+        }
+
         if (!cart.getVersion().equals(checkoutRequest.getCartVersion())) {
             throw new AppException(ErrorCode.CART_CHANGED);
         }
+
         List<CartItem> cartItems = cartItemRepository.findAllByCart_IdAndIdIn(cart.getId(), cartItemIds);
         if (cartItems.size() != cartItemIds.size()) {
             if (cartItems.isEmpty() && !cartItemRepository.existsByCart_Id(cart.getId())) {

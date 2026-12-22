@@ -1,0 +1,15 @@
+Source: Git HEAD below plus the working-tree checkout replay fix in OrderService.java.
+M11.S01.T02 | Same-key checkout | temporary PostgreSQL
+Git HEAD: 09ebd848544e8c79a12617bcd4a6888e6557f54d
+Key: [demo key omitted]
+DB columns: orders | order_items | checkout_keys | stock A | stock B
+Before DB: 0|0|0|10|5
+Before cart: {"version": 1, "items": {"A": 2, "B": 1}}
+A: HTTP 200 | orderId=bcb23838-a623-4894-99a3-702ef5eb61d3 | code=None
+B: HTTP 200 | orderId=bcb23838-a623-4894-99a3-702ef5eb61d3 | code=None
+After DB: 1|1|1|8|5
+After cart: {"version": 1, "items": {"B": 1}}
+Saved checkout orderId: bcb23838-a623-4894-99a3-702ef5eb61d3
+Requests launched concurrently; server-side overlap not verified.
+Replay=True | DB=True | Cart=True
+PASS
