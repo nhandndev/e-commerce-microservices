@@ -35,12 +35,13 @@ public class ProductController {
     @GetMapping("/products")
     public ResponseEntity<ApiResponse<PageResponse<ProductResponse>>> listActiveProducts(
             @RequestParam(required = false) String name,
+            @RequestParam(required = false) UUID categoryId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String sort) {
         ApiResponse<PageResponse<ProductResponse>> response = ApiResponse.<PageResponse<ProductResponse>>builder()
                 .success(true)
-                .data(productService.listActiveProducts(name, page, size, sort))
+                .data(productService.listActiveProducts(name, categoryId, page, size, sort))
                 .build();
         return ResponseEntity.ok(response);
     }

@@ -87,6 +87,34 @@ class ShopcoreIntegrationTest {
     }
 
     @Test
+    void productListFiltersByCategoryAndName() {
+        UUID firstCategory = UUID.randomUUID();
+        UUID secondCategory = UUID.randomUUID();
+        String name = "FilterItem" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.update("insert into categories (id, name) values (?, ?)", firstCategory, "First " + firstCategory);
+        jdbc.update("insert into categories (id, name) values (?, ?)", secondCategory, "Second " + secondCategory);
+        jdbc.update("insert into products (id, category_id, sku, name, price_vnd, stock, active) values (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), firstCategory, "SKU-" + UUID.randomUUID(), name + " A", 1000, 2, true);
+        jdbc.update("insert into products (id, category_id, sku, name, price_vnd, stock, active) values (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), secondCategory, "SKU-" + UUID.randomUUID(), name + " B", 1000, 2, true);
+        jdbc.update("insert into products (id, category_id, sku, name, price_vnd, stock, active) values (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), firstCategory, "SKU-" + UUID.randomUUID(), name + " Hidden", 1000, 2, false);
+
+        var filtered = client.getForEntity("/api/v1/products?name=" + name + "&categoryId=" + firstCategory
+                + "&page=0&size=1", JsonNode.class);
+
+        assertThat(filtered.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(filtered.getBody().at("/data/totalElements").asInt()).isEqualTo(1);
+        assertThat(filtered.getBody().at("/data/content/0/categoryId").asText())
+                .isEqualTo(firstCategory.toString());
+
+        var byCategory = client.getForEntity("/api/v1/products?categoryId=" + firstCategory
+                + "&page=0&size=1", JsonNode.class);
+        assertThat(byCategory.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(byCategory.getBody().at("/data/totalElements").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void seededUserCanOpenCartButOnlyAdminCanListAdminOrders() {
         assertThat(client.getForEntity("/api/v1/cart", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);

@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ProductRepository extends JpaRepository<Product, UUID> {
     Page<Product> findByActiveTrueAndNameContainingIgnoreCase(String name, Pageable pageable);
 
+    Page<Product> findByActiveTrueAndCategoryIdAndNameContainingIgnoreCase(
+            UUID categoryId, String name, Pageable pageable);
+
     Optional<Product> findByIdAndActiveTrue(UUID id);
     boolean existsByCategoryIdAndActiveTrue(UUID categoryId);
 }

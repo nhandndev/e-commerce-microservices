@@ -49,7 +49,7 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> listActiveProducts(
-            String name, int page, int size, String sort) {
+            String name, UUID categoryId, int page, int size, String sort) {
         if (page < 0 || size < 1 || size > 100) {
             throw new AppException(ErrorCode.BAD_REQUEST);
         }
@@ -67,7 +67,13 @@ public class ProductService {
             name = "";
         }
 
-        Page<Product> products = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name, pageRequest);
+        Page<Product> products;
+        if (categoryId == null) {
+            products = productRepository.findByActiveTrueAndNameContainingIgnoreCase(name, pageRequest);
+        } else {
+            products = productRepository.findByActiveTrueAndCategoryIdAndNameContainingIgnoreCase(
+                    categoryId, name, pageRequest);
+        }
         List<ProductResponse> productResponses = products.stream()
                 .map(product -> buildProductResponse(product))
                 .toList();

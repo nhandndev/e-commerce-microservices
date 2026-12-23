@@ -34,7 +34,7 @@ public class AuthController {
     private final AuthService authService;
 
     // Set shopcore.auth.origin to the frontend origin, including its scheme and port.
-    @Value("${shopcore.auth.origin:http://localhost:8080}")
+    @Value("${shopcore.auth.origin:${SHOPCORE_AUTH_ORIGIN:http://127.0.0.1:5173}}")
     private String trustedOrigin;
 
     @SecurityRequirements

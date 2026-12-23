@@ -99,7 +99,7 @@ public class SecurityConfig {
 
     @Bean
     public UrlBasedCorsConfigurationSource corsConfigurationSource(
-            @Value("${shopcore.auth.origin:http://localhost:8080}") String trustedOrigin) {
+            @Value("${shopcore.auth.origin:${SHOPCORE_AUTH_ORIGIN:http://127.0.0.1:5173}}") String trustedOrigin) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of(trustedOrigin));
         cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

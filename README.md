@@ -1,10 +1,10 @@
 # Shopcore
 
-Shopcore is an e-commerce backend for a single store with a public catalog, customer carts, cash-on-delivery checkout, an order inbox, and back-office APIs. The project starts with a **Java 21 modular monolith**. The roadmap then extracts independently deployable services once the core workflows have been verified.
+Shopcore is an e-commerce application for a single store with a public catalog, customer carts, cash-on-delivery checkout, an order inbox, and back-office APIs. The project starts with a **Java 21 modular monolith**. The roadmap then extracts independently deployable services once the core workflows have been verified.
 
-**Project status · December 15, 2026**
+**Project status · December 2026**
 
-The V1 backend runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, and Notification are implemented. The latest recorded Maven run passed **10 of 10 tests**, including the checkout cleanup and idempotent replay regression. The frontend, the V1 acceptance gate, and service extraction are planned milestones.
+The V1 backend runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, and Notification are implemented. The latest recorded Maven run passed **11 of 11 tests** after the Kafka outbox work. A React frontend is implemented in `frontend/` and builds locally; browser-to-backend flows still need a running environment for verification. The expanded V1 acceptance gate and service extraction remain future milestones.
 
 ## Contents
 
@@ -17,17 +17,19 @@ The V1 backend runs as one Spring Boot application. Authentication, Catalog, Inv
 - [Roadmap](#roadmap)
 - [Project documentation](#project-documentation)
 
+The [frontend guide](frontend/README.md) covers local setup, API integration, screens and visual attribution.
+
 ## Features and API
 
 | Area | What it does | Representative endpoints |
 | --- | --- | --- |
 | Authentication | Registers users, manages access and refresh tokens, and returns the signed-in user's profile. | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` |
-| Catalog | Lists active categories and products. Product search matches by name and supports pagination and sorting. Admin product and category APIs handle writes. | `GET /api/v1/categories`, `GET /api/v1/products`, `GET /api/v1/products/{id}`, `/api/v1/admin/categories`, `/api/v1/admin/products` |
+| Catalog | Lists active categories and products. Product search matches by name and optionally filters by category, with pagination and sorting. Admin product and category APIs handle writes. | `GET /api/v1/categories`, `GET /api/v1/products`, `GET /api/v1/products/{id}`, `/api/v1/admin/categories`, `/api/v1/admin/products` |
 | Inventory | Adjusts stock and records the delta, reason, and actor in an audit history. | `POST /api/v1/admin/stock-adjustments/products/{id}`, `GET /api/v1/admin/stock-adjustments/products/{id}` |
 | Cart | Adds, updates, and removes items in the authenticated user's PostgreSQL cart. The cart response includes item IDs and a version. | `GET /api/v1/cart`, `DELETE /api/v1/cart`, `POST /api/v1/cart/items`, `PUT /api/v1/cart/items/{productId}` |
 | Order | Creates COD orders from selected cart items. Users can list, view, and cancel their own orders. | `POST /api/v1/orders/checkout`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `POST /api/v1/orders/{id}/cancel` |
 | Fulfillment | Admins can list orders, inspect details, and move orders through the fulfillment states. | `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/{id}`, `PATCH /api/v1/admin/orders/{id}/status` |
-| Notification | Returns a paginated inbox scoped to the authenticated user. | `GET /api/v1/notifications` |
+| Notification | Returns a paginated inbox scoped to the authenticated user; Order events arrive through Kafka and an outbox. | `GET /api/v1/notifications` |
 
 Guests can browse the active catalog and register or log in. The security filter checks `USER`, `PRODUCT_MANAGER`, and `ADMIN` by endpoint. Customer operations also check ownership. Successful responses generally use `ApiResponse<T>`. Paginated responses carry `page`, `size`, `sort`, `totalPages`, `totalElements`, and `content`. MVC errors handled by the application use Problem Details with an application error code.
 
@@ -35,7 +37,7 @@ Guests can browse the active catalog and register or log in. The security filter
 
 ```mermaid
 flowchart LR
-    Client["API client / Swagger UI"] --> App["ShopcoreApplication<br/>Spring MVC + Spring Security"]
+    Client["React web / Swagger UI"] --> App["ShopcoreApplication<br/>Spring MVC + Spring Security"]
     App --> Features["Auth · Catalog · Inventory<br/>Cart · Order · Notification"]
     Features --> PG[("PostgreSQL<br/>transactional data")]
     Features --> Redis[("Redis<br/>product detail cache")]
@@ -182,8 +184,8 @@ flowchart LR
 | M07 · Cart | PostgreSQL cart, per-user access, quantity limits, and optimistic locking | Implemented |
 | M08 · Order | COD, snapshots, idempotency, cancellation, and fulfillment | Implemented. Checkout cleanup and replay regression passed |
 | M06 · Redis | Product detail caching and post-commit eviction after the Order module | Implemented |
-| M09 · Notification | PostgreSQL inbox and transactional order notifications | Implemented |
-| M10 · Frontend | React, TypeScript, and Vite shopper and back-office flows | Planned |
+| M09 · Notification | PostgreSQL inbox fed by Kafka order events | Implemented; failure replay and DLT deferred |
+| M10 · Frontend | React, TypeScript, and Vite shopper and back-office flows | Implemented in source; live backend verification pending |
 | M11 · Monolith gate | Clean start, end-to-end flows, regression evidence, and packaging | Pending |
 
 ### V2 · Core services
