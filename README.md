@@ -157,6 +157,8 @@ The following excerpts record earlier lab runs using isolated PostgreSQL and dem
 | Inbox access | Users saw their own inbox. Guests received `401` and admins `403` on the customer inbox endpoint. | [Notification ownership](docs/evidence/notification-ownership.log) |
 | Combined order flow | Latest rerun passed checkout, COD fulfillment, permissions, concurrent cancellation and cart retention. | [V1 regression](docs/evidence/v1-regression.md) |
 | V1 full regression and local latency | Maven 10/10 and 16 Lab runners passed on their final runs. The report records the checkout fixture correction and cache timing conditions. | [V1 regression and latency](docs/evidence/v1-regression.md) |
+| Backend CI baseline | GitHub run #2 on commit `346eb8e` passed Maven tests and Docker image build. The image remained on the temporary runner; local HTTP smoke is recorded separately. | [CI baseline](docs/evidence/backend-ci-baseline.md) |
+| Order outbox T01 | Checkout and cancellation saved pending events; replay did not duplicate them. A forced cleanup failure rolled back the order and event. JDK 21 suite passed 11/11. | [Order outbox verification](docs/evidence/order-outbox-t01.md) |
 
 ## Roadmap
 

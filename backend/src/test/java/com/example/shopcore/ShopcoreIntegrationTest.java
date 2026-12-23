@@ -139,6 +139,10 @@ class ShopcoreIntegrationTest {
         String orderId = first.getBody().path("data").path("orderId").asText();
         assertThat(orderId).isNotBlank();
         assertThat(first.getBody().path("data").path("totalVnd").asLong()).isEqualTo(250_000);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from outbox_events
+                where order_id = ? and event_type = 'ORDER_CREATED' and status = 'PENDING'
+                """, Integer.class, UUID.fromString(orderId))).isEqualTo(1);
 
         var cartAfterCheckout = client.exchange("/api/v1/cart", HttpMethod.GET,
                 new HttpEntity<Void>(headers), JsonNode.class);
@@ -150,6 +154,8 @@ class ShopcoreIntegrationTest {
         var replay = client.postForEntity("/api/v1/orders/checkout", request, JsonNode.class);
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replay.getBody().path("data").path("orderId").asText()).isEqualTo(orderId);
+        assertThat(jdbc.queryForObject("select count(*) from outbox_events where order_id = ?",
+                Integer.class, UUID.fromString(orderId))).isEqualTo(1);
         assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class, productId))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from notifications where order_id = ?",
@@ -161,6 +167,86 @@ class ShopcoreIntegrationTest {
                 new HttpEntity<Void>(headers), JsonNode.class);
         assertThat(cartAfterReplay.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(cartAfterReplay.getBody().path("data")).isEqualTo(cartAfterCheckout.getBody().path("data"));
+
+        var cancelled = client.postForEntity("/api/v1/orders/" + orderId + "/cancel",
+                new HttpEntity<>(headers), JsonNode.class);
+        assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from outbox_events
+                where order_id = ? and event_type = 'ORDER_CANCELLED' and status = 'PENDING'
+                """, Integer.class, UUID.fromString(orderId))).isEqualTo(1);
+
+        var cancelledAgain = client.postForEntity("/api/v1/orders/" + orderId + "/cancel",
+                new HttpEntity<>(headers), JsonNode.class);
+        assertThat(cancelledAgain.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("select count(*) from outbox_events where order_id = ?",
+                Integer.class, UUID.fromString(orderId))).isEqualTo(2);
+    }
+
+    @Test
+    void failedCartCleanupRollsBackOrderAndOutboxEvent() {
+        UUID categoryId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        String idempotencyKey = UUID.randomUUID().toString();
+        String recipientName = "Rollback " + productId;
+        int outboxCountBefore = jdbc.queryForObject("select count(*) from outbox_events", Integer.class);
+        jdbc.update("insert into categories (id, name) values (?, ?)", categoryId, "Rollback " + categoryId);
+        jdbc.update("""
+                insert into products (id, category_id, sku, name, price_vnd, stock)
+                values (?, ?, ?, ?, ?, ?)
+                """, productId, categoryId, "ROLLBACK-" + productId, "Rollback item", 10_000, 3);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.addAll(login("user@shopcore.test", "user@123").getHeaders());
+        var added = client.postForEntity("/api/v1/cart/items",
+                new HttpEntity<>(Map.of("productId", productId, "quantity", 2), headers), JsonNode.class);
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String cartItemId = added.getBody().path("data").path("id").asText();
+        var cart = client.exchange("/api/v1/cart", HttpMethod.GET, new HttpEntity<Void>(headers), JsonNode.class);
+        long cartVersion = cart.getBody().path("data").path("version").asLong();
+
+        jdbc.execute("""
+                create function reject_smoke_cart_delete() returns trigger as $$
+                begin
+                    if old.product_id = '%s'::uuid then
+                        raise exception 'forced cart cleanup failure';
+                    end if;
+                    return old;
+                end;
+                $$ language plpgsql
+                """.formatted(productId));
+        jdbc.execute("""
+                create trigger reject_smoke_cart_delete_trigger
+                before delete on cart_items
+                for each row execute function reject_smoke_cart_delete()
+                """);
+
+        try {
+            headers.set("Idempotency-Key", idempotencyKey);
+            var request = new HttpEntity<>(Map.of(
+                    "cartItemIds", List.of(cartItemId),
+                    "cartVersion", cartVersion,
+                    "recipientName", recipientName,
+                    "phone", "0900000000",
+                    "addressLine", "Demo address",
+                    "paymentMethod", "COD"), headers);
+            var failed = client.postForEntity("/api/v1/orders/checkout", request, JsonNode.class);
+            assertThat(failed.getStatusCode().is5xxServerError()).isTrue();
+            assertThat(jdbc.queryForObject("select count(*) from checkout_keys where idem_key = ?",
+                    Integer.class, idempotencyKey)).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from orders where recipient_name = ?",
+                    Integer.class, recipientName)).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from outbox_events", Integer.class))
+                    .isEqualTo(outboxCountBefore);
+            assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class,
+                    productId)).isEqualTo(3);
+        } finally {
+            jdbc.execute("drop trigger reject_smoke_cart_delete_trigger on cart_items");
+            jdbc.execute("drop function reject_smoke_cart_delete()");
+            var removed = client.exchange("/api/v1/cart/items/" + productId, HttpMethod.DELETE,
+                    new HttpEntity<Void>(headers), JsonNode.class);
+            assertThat(removed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
     }
 
     private HttpEntity<Void> login(String email, String password) {

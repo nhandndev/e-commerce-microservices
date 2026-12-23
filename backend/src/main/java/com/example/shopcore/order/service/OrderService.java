@@ -2,9 +2,11 @@ package com.example.shopcore.order.service;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,6 +32,9 @@ import com.example.shopcore.order.entity.CancelledOrderItem;
 import com.example.shopcore.order.entity.CheckoutKey;
 import com.example.shopcore.order.entity.Order;
 import com.example.shopcore.order.entity.OrderItem;
+import com.example.shopcore.order.entity.OutboxEvent;
+import com.example.shopcore.order.enums.OutboxEventType;
+import com.example.shopcore.order.enums.OutboxStatus;
 import com.example.shopcore.order.enums.OrderStatus;
 import com.example.shopcore.order.enums.PaymentMethod;
 import com.example.shopcore.order.enums.PaymentStatus;
@@ -37,6 +42,7 @@ import com.example.shopcore.order.repository.CancelledOrderItemRepository;
 import com.example.shopcore.order.repository.CheckoutKeyRepository;
 import com.example.shopcore.order.repository.OrderItemRepository;
 import com.example.shopcore.order.repository.OrderRepository;
+import com.example.shopcore.order.repository.OutboxEventRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +71,7 @@ public class OrderService {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final NotificationService notificationService;
+    private final OutboxEventRepository outboxEventRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<OrderSummaryResponse> listUserOrders(OrderStatus status, int page, int size) {
@@ -280,6 +287,7 @@ public class OrderService {
                 .orderId(order.getId())
                 .build();
         checkoutKeyRepository.save(newCheckoutKey);
+        saveOrderOutboxEvent(order.getId(), userId, OutboxEventType.ORDER_CREATED);
         notificationService.saveOrderNotification(userId, order.getId(), NotificationType.ORDER_CREATED);
 
         //Publish  Clean Cart Event Before CheckOut Commit Transaction
@@ -401,8 +409,32 @@ public class OrderService {
         orderItemRepository.deleteAll(orderItems);
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
+        saveOrderOutboxEvent(orderId, userId, OutboxEventType.ORDER_CANCELLED);
         notificationService.saveOrderNotification(userId, orderId, NotificationType.ORDER_CANCELLED);
         return buildCancelledOrderDetailResponse(order);
+    }
+
+    public void saveOrderOutboxEvent(UUID orderId, UUID userId, OutboxEventType eventType) {
+        UUID eventId = UUID.randomUUID();
+        Instant occurredAt = Instant.now();
+        Map<String, String> payload = Map.of(
+                "eventId", eventId.toString(),
+                "orderId", orderId.toString(),
+                "userId", userId.toString(),
+                "eventType", eventType.name(),
+                "occurredAt", occurredAt.toString()
+        );
+
+        OutboxEvent outboxEvent = OutboxEvent.builder()
+                .id(eventId)
+                .orderId(orderId)
+                .userId(userId)
+                .eventType(eventType)
+                .payload(payload)
+                .status(OutboxStatus.PENDING)
+                .attemptCount(0)
+                .build();
+        outboxEventRepository.save(outboxEvent);
     }
 
     private void applyAdminOrderStatus(Order order, OrderStatus nextStatus) {
