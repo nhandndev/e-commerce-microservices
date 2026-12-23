@@ -54,7 +54,12 @@ public class NotificationService {
                 .message(notification.getMessage())
                 .build();
     }
+    @Transactional
     public void saveOrderNotification(UUID userId, UUID orderId, NotificationType type) {
+        if (notificationRepository.existsByOrderIdAndType(orderId, type)) {
+            return;
+        }
+
         Notification notification = Notification.builder()
                 .userId(userId)
                 .orderId(orderId)
