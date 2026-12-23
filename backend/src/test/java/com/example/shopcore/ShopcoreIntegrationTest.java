@@ -1,6 +1,8 @@
 package com.example.shopcore;
 
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.kafka.KafkaContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +43,9 @@ class ShopcoreIntegrationTest {
     static final GenericContainer<?> redis = new GenericContainer<>("redis:7.4.12-alpine")
             .withExposedPorts(6379);
 
+    @Container
+    static final KafkaContainer kafka = new KafkaContainer("apache/kafka:4.2.2");
+
     @DynamicPropertySource
     static void configureTestServices(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -47,6 +53,7 @@ class ShopcoreIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("redis.host", redis::getHost);
         registry.add("redis.port", redis::getFirstMappedPort);
+        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         registry.add("SHOPCORE_JWT_SECRET", () -> JWT_SECRET);
     }
 
@@ -96,7 +103,7 @@ class ShopcoreIntegrationTest {
     }
 
     @Test
-    void checkoutRemovesOnlyPurchasedItemsAndReplayKeepsTheSameOrder() {
+    void checkoutRemovesOnlyPurchasedItemsAndReplayKeepsTheSameOrder() throws InterruptedException {
         UUID categoryId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         UUID unselectedProductId = UUID.randomUUID();
@@ -141,7 +148,7 @@ class ShopcoreIntegrationTest {
         assertThat(first.getBody().path("data").path("totalVnd").asLong()).isEqualTo(250_000);
         assertThat(jdbc.queryForObject("""
                 select count(*) from outbox_events
-                where order_id = ? and event_type = 'ORDER_CREATED' and status = 'PENDING'
+                where order_id = ? and event_type = 'ORDER_CREATED'
                 """, Integer.class, UUID.fromString(orderId))).isEqualTo(1);
 
         var cartAfterCheckout = client.exchange("/api/v1/cart", HttpMethod.GET,
@@ -158,8 +165,7 @@ class ShopcoreIntegrationTest {
                 Integer.class, UUID.fromString(orderId))).isEqualTo(1);
         assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class, productId))
                 .isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from notifications where order_id = ?",
-                Integer.class, UUID.fromString(orderId))).isEqualTo(1);
+        waitForOrderNotification(UUID.fromString(orderId), "ORDER_CREATED");
         assertThat(jdbc.queryForObject("select stock from products where id = ?", Integer.class,
                 unselectedProductId)).isEqualTo(3);
 
@@ -173,8 +179,9 @@ class ShopcoreIntegrationTest {
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(jdbc.queryForObject("""
                 select count(*) from outbox_events
-                where order_id = ? and event_type = 'ORDER_CANCELLED' and status = 'PENDING'
+                where order_id = ? and event_type = 'ORDER_CANCELLED'
                 """, Integer.class, UUID.fromString(orderId))).isEqualTo(1);
+        waitForOrderNotification(UUID.fromString(orderId), "ORDER_CANCELLED");
 
         var cancelledAgain = client.postForEntity("/api/v1/orders/" + orderId + "/cancel",
                 new HttpEntity<>(headers), JsonNode.class);
@@ -247,6 +254,23 @@ class ShopcoreIntegrationTest {
                     new HttpEntity<Void>(headers), JsonNode.class);
             assertThat(removed.getStatusCode()).isEqualTo(HttpStatus.OK);
         }
+    }
+
+    private void waitForOrderNotification(UUID orderId, String type) throws InterruptedException {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(15));
+        int count = 0;
+
+        while (Instant.now().isBefore(deadline)) {
+            count = jdbc.queryForObject(
+                    "select count(*) from notifications where order_id = ? and type = ?",
+                    Integer.class, orderId, type);
+            if (count == 1) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+
+        assertThat(count).as("notification %s for order %s", type, orderId).isEqualTo(1);
     }
 
     private HttpEntity<Void> login(String email, String password) {
