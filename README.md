@@ -176,7 +176,7 @@ The following excerpts record earlier lab runs using isolated PostgreSQL and dem
 
 ## Roadmap
 
-The active roadmap is [V1 Monolith](.lab/document/remake/ROADMAP.md). The sequence is core regression and operations, expanded business modules, cross-module acceptance, AWS release preparation, and deployment. Service extraction is paused.
+The active plan is to **finish the complete V1 monolith first**, verify all business workflows, then deploy that monolith to AWS. [The detailed V1 roadmap](.lab/document/remake/ROADMAP.md) defines the stage and task order. Microservice extraction has no active date and begins only after V1 is complete and the owner chooses to start it.
 
 ### V1 · Modular monolith
 
@@ -192,7 +192,7 @@ The active roadmap is [V1 Monolith](.lab/document/remake/ROADMAP.md). The sequen
 | M06 · Redis | Product detail caching and post-commit eviction after the Order module | Implemented |
 | M09 · Notification | PostgreSQL inbox fed by Kafka order events | Implemented; failure replay and DLT deferred |
 | M10 · Frontend | React, TypeScript, and Vite shopper and back-office flows | Implemented in source; live backend verification pending |
-| M11 · Monolith gate | Clean start, end-to-end flows, regression evidence, and packaging | Pending |
+| M11.S01–S05 · Monolith quality and operations | Regression, observability, Docker, CI, transactional outbox, and Kafka | Core work implemented with recorded evidence; extended checks remain |
 | M26 · Media | Product Media metadata, S3 upload/read, primary selection, deletion, and Product image URL | T01–T06 implemented; local smoke recorded with the gaps listed above. T07 cleanup pending |
 | M27 · Favourite | Per-user saved products | Planned |
 | M28 · Rating | Purchase-aware ratings | Planned |
@@ -202,45 +202,9 @@ The active roadmap is [V1 Monolith](.lab/document/remake/ROADMAP.md). The sequen
 | M32 · Payment | Online payment alongside COD | Planned |
 | M33 · Shipping | Quote, shipment, and tracking | Planned |
 | M34 · Expanded V1 acceptance | Cross-module COD and online end-to-end checks | Planned |
-| M11.S06–S07 · AWS release | Release preparation, CD, deployment, smoke, and rollback | Planned after acceptance |
+| M11.S06–S07 · AWS release | Prepare secrets, TLS, least-privilege access, CI/CD, deploy, smoke, and rollback for the monolith | Planned after M34 acceptance |
 
-### V2 · Core services (paused)
-
-| Module | Planned outcome |
-| --- | --- |
-| M12 · Extraction | Extract Auth, Product, Inventory, Order, and Notification. Inventory owns stock and Cart follows Order. |
-| M13 · Communication and identity | Add the gateway, private service calls, OpenFeign, and Keycloak. |
-| M14 · Resilience | Define timeouts, safe retries, circuit breakers, and fallbacks. |
-| M15 · Consistency | Introduce reservation, compensation, and reconciliation. |
-| M16 · Kafka | Add an outbox, consumer receipts, retry, and dead-letter handling. |
-| M17 · Observability | Add Micrometer metrics, request correlation, and tracing. |
-| M18 · Core gate | Run five services plus the gateway in Compose and verify API parity. |
-
-### Legacy V2 expansion plan (superseded by V1 business modules)
-
-| Module | Planned outcome |
-| --- | --- |
-| M26 · Media | Upload, S3-compatible storage, metadata, and cleanup. |
-| M27 · Favourite | Per-user favorites and unique user–product pairs. |
-| M28 · Rating | Eligibility checks, stars, moderation, and aggregates. |
-| M29 · Search | Elasticsearch projection, suggestions, and rebuild. |
-| M30 · Tax | Region- and date-based quotes with order snapshots. |
-| M31 · Promotion | Coupons, concurrent redemption, and compensation. |
-| M32 · Payment | Sandbox callbacks, settlement, and reconciliation. |
-| M33 · Shipping | Simulated shipments and lifecycle events. |
-| M34 · Expanded gate | Verify the 13-service system, API and UI parity, and a clean Compose start. |
-
-### V3 and V4 · Deployment and delivery
-
-| Module | Planned outcome |
-| --- | --- |
-| M19 · Kubernetes | Local context, namespaces, rollouts, and pod recovery. |
-| M20 · Networking | Ingress, application configuration, and secret injection. |
-| M21 · Stateful dependencies | Deploy PostgreSQL, Redis, Kafka, Keycloak, Elasticsearch, and object storage with persistence. |
-| M22 · Reliability | Probes, resource limits, autoscaling, and rollback. |
-| M23 · Cluster gate | Cluster end-to-end verification, runbook, and release tag. |
-| M24 · CI and handoff | GitHub Actions, reproducible builds, container artifacts, and demo. |
-| M25 · Optional labs | OIDC mocks, WebClient, hexagonal architecture, replication, GC, TDD, AWS, Eureka, and load testing. |
+The V1 finish line is: every planned business module has an implemented API and database contract; cross-module COD and online checkout pass; payment callbacks and shipping flows have evidence; the full backend suite and browser flows pass; the monolith runs on AWS with a documented rollback. Until then, this README does not describe V1 as production complete.
 
 ## Project documentation
 

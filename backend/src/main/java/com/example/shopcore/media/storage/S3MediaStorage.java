@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -17,8 +18,9 @@ public class S3MediaStorage implements MediaStorage {
     private final S3Client s3Client;
     private final String bucketName;
 
-    public S3MediaStorage(@Value("${SHOPCORE_MEDIA_S3_BUCKET}") String bucketName) {
-        this.s3Client = S3Client.create();
+    public S3MediaStorage(@Value("${SHOPCORE_MEDIA_S3_BUCKET}") String bucketName,
+                          @Value("${AWS_REGION}") String region) {
+        this.s3Client = S3Client.builder().region(Region.of(region)).build();
         this.bucketName = bucketName;
     }
 

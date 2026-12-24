@@ -55,6 +55,8 @@ class ShopcoreIntegrationTest {
         registry.add("redis.port", redis::getFirstMappedPort);
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         registry.add("SHOPCORE_JWT_SECRET", () -> JWT_SECRET);
+        registry.add("SHOPCORE_MEDIA_S3_BUCKET", () -> "shopcore-test-media");
+        registry.add("AWS_REGION", () -> "ap-south-1");
     }
 
 
