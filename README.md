@@ -2,9 +2,9 @@
 
 Shopcore is an e-commerce application for a single store with a public catalog, customer carts, cash-on-delivery checkout, an order inbox, and back-office APIs. The project starts with a **Java 21 modular monolith**. The roadmap then extracts independently deployable services once the core workflows have been verified.
 
-**Project status · December 2026**
+**Project status · December 24, 2026**
 
-The V1 backend runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, and Notification are implemented. The latest recorded Maven run passed **11 of 11 tests** after the Kafka outbox work. A React frontend is implemented in `frontend/` and builds locally; browser-to-backend flows still need a running environment for verification. The expanded V1 acceptance gate and service extraction remain future milestones.
+V1 runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, Kafka-backed Notification, and Product Media are implemented. Media T01–T06 have local evidence; T07 cleanup and the expanded V1 acceptance gate remain open. The last recorded outbox Maven run passed **11 of 11 tests**; the latest Media run was a Java 21 compile and live API/S3 smoke, not a full Maven suite. A React frontend builds locally; end-to-end browser verification remains open. Service extraction is paused until V1 is complete and deployed.
 
 ## Contents
 
@@ -30,6 +30,7 @@ The [frontend guide](frontend/README.md) covers local setup, API integration, sc
 | Order | Creates COD orders from selected cart items. Users can list, view, and cancel their own orders. | `POST /api/v1/orders/checkout`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `POST /api/v1/orders/{id}/cancel` |
 | Fulfillment | Admins can list orders, inspect details, and move orders through the fulfillment states. | `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/{id}`, `PATCH /api/v1/admin/orders/{id}/status` |
 | Notification | Returns a paginated inbox scoped to the authenticated user; Order events arrive through Kafka and an outbox. | `GET /api/v1/notifications` |
+| Media | Uploads Product images to a private S3 bucket, serves image bytes through the backend, and lets an admin choose or delete the primary image. | `POST /api/v1/admin/products/{productId}/media`, `PUT /api/v1/admin/products/{productId}/media/{mediaId}/primary`, `DELETE /api/v1/admin/products/{productId}/media/{mediaId}`, `GET /api/v1/media/{mediaId}/content` |
 
 Guests can browse the active catalog and register or log in. The security filter checks `USER`, `PRODUCT_MANAGER`, and `ADMIN` by endpoint. Customer operations also check ownership. Successful responses generally use `ApiResponse<T>`. Paginated responses carry `page`, `size`, `sort`, `totalPages`, `totalElements`, and `content`. MVC errors handled by the application use Problem Details with an application error code.
 
@@ -41,6 +42,8 @@ flowchart LR
     App --> Features["Auth · Catalog · Inventory<br/>Cart · Order · Notification"]
     Features --> PG[("PostgreSQL<br/>transactional data")]
     Features --> Redis[("Redis<br/>product detail cache")]
+    Features --> S3[("Private S3 bucket<br/>Product images")]
+    Features --> Kafka[("Kafka<br/>Order events")]
 ```
 
 The application entry point is [ShopcoreApplication](backend/src/main/java/com/example/shopcore/ShopcoreApplication.java). The [backend Maven project](backend/pom.xml) contains one source tree organized into feature packages. Controllers receive HTTP requests, services handle business rules and transaction boundaries, and repositories persist data. Shared API responses, exception handling, and configuration live under `common`.
@@ -59,7 +62,7 @@ Inventory and Cart use JPA `@Version` to detect conflicting updates. Order cance
 
 [Flyway migrations](backend/src/main/resources/db/migration) define the V1 schema. PostgreSQL holds identity and role data, revoked tokens, the catalog, stock adjustments, carts, order snapshots, checkout keys, and notifications.
 
-Product detail reads use a Redis cache with a **60-second TTL**. A cache miss reads the active product from PostgreSQL and caches the response DTO. Product and stock writes publish an event, and the cache entry is evicted after the transaction commits. Cart data remains in PostgreSQL in V1.
+Product detail reads use a Redis cache with a **60-second TTL**. A cache miss reads the active product from PostgreSQL and caches the response DTO. Product and stock writes publish an event, and the cache entry is evicted after the transaction commits. Media upload and primary changes also evict the Product detail key; the current Media code calls Redis directly in the transaction. Cart data remains in PostgreSQL in V1.
 
 ## Technology stack
 
@@ -68,8 +71,10 @@ Product detail reads use a Redis cache with a **60-second TTL**. A cache miss re
 | Java 21, Spring Boot 3.5.16, Maven Wrapper | Build and run the application |
 | Spring MVC, Bean Validation, Lombok | REST controllers, request validation, and DTOs |
 | Spring Security, OAuth2 Resource Server, JWT, BCrypt | Token authentication, role checks, and password hashing |
-| PostgreSQL 17, Spring Data JPA, Hibernate, Flyway | Persistent data, transactions, optimistic locking, and migrations V1–V12 |
+| PostgreSQL 17, Spring Data JPA, Hibernate, Flyway | Persistent data, transactions, optimistic locking, and migrations through V17 |
 | Redis 7.4, Spring Data Redis, Lettuce | Product detail caching |
+| AWS SDK for Java, private Amazon S3 | Product image storage; PostgreSQL stores image metadata |
+| Apache Kafka, Spring Kafka | Order outbox relay and Notification consumer |
 | Spring Boot Actuator, springdoc OpenAPI 2.8.13 | Health endpoint and local Swagger UI |
 | Docker Compose | Local PostgreSQL and Redis |
 | JUnit 5, Mockito, MockMvc, Testcontainers | Unit, slice, and integration tests |
@@ -89,15 +94,16 @@ docker compose -f infrastructure/compose/compose.yml ps
 | PostgreSQL | `127.0.0.1:5433`, database `admin` |
 | Redis | `127.0.0.1:6379` |
 
-If `backend/.env` is missing, copy [application.example](backend/application.example) to that path. Set `SHOPCORE_DB_PASSWORD` to the value used by the local Compose configuration and replace `SHOPCORE_JWT_SECRET` with the output of `openssl rand -base64 32`.
+If `backend/.env` is missing, copy [application.example](backend/application.example) to that path. Set `SHOPCORE_DB_PASSWORD` to the value used by the local Compose configuration and replace `SHOPCORE_JWT_SECRET` with the output of `openssl rand -base64 32`. Media also needs `SHOPCORE_MEDIA_S3_BUCKET` and AWS credentials through the local environment or an IAM role. Set `AWS_REGION` to the bucket's actual region; the demo bucket used in the Media smoke was in `ap-south-1`.
 
-**IntelliJ IDEA** · Open `backend/pom.xml` as a Maven project, select JDK 21, load `backend/.env` in the run configuration, and run `ShopcoreApplication` with the `local` profile.
+**IntelliJ IDEA** · Open `backend/pom.xml` as a Maven project, select JDK 21, load `backend/.env` and the root `.env` if Media credentials are kept there, and run `ShopcoreApplication` with the `local` profile. Environment variables loaded for IntelliJ are not automatically passed to a separate terminal.
 
 **Terminal** · Run these commands from the repository root after filling in `.env`.
 
 ```bash
 cd backend
 set -a
+. ../.env
 . ./.env
 set +a
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
@@ -139,7 +145,7 @@ Run from `backend/` with JDK 21.
 | JPA slice | `@DataJpaTest` runs repository queries and verifies the normalized category-name unique index on PostgreSQL. |
 | Integration | `@SpringBootTest` exercises real HTTP, local seeding, role checks, and checkout. Testcontainers supplies isolated PostgreSQL and Redis instances. |
 
-**Latest recorded run · 10 passed, 0 failed.** The checkout test verified that only the unselected item remained immediately after purchase. A retry with the same key returned the same order and left the cart unchanged. Stock was deducted once and one notification was created. [Maven log](docs/evidence/backend-tests.log)
+**Recorded backend regression · 10 passed, 0 failed.** The checkout test verified that only the unselected item remained immediately after purchase. A retry with the same key returned the same order and left the cart unchanged. Stock was deducted once and one notification was created. This is a historical suite run; Media was checked separately. [Maven log](docs/evidence/backend-tests.log)
 
 Maven writes detailed reports under `backend/target/surefire-reports/`. The separate workspace test backlog contains **154 designed scenarios** under `.lab/document/remake/testing/TEST-CASES-V1.md`.
 
@@ -161,16 +167,16 @@ The following excerpts record earlier lab runs using isolated PostgreSQL and dem
 | V1 full regression and local latency | Maven 10/10 and 16 Lab runners passed on their final runs. The report records the checkout fixture correction and cache timing conditions. | [V1 regression and latency](docs/evidence/v1-regression.md) |
 | Backend CI baseline | GitHub run #2 on commit `346eb8e` passed Maven tests and Docker image build. The image remained on the temporary runner; local HTTP smoke is recorded separately. | [CI baseline](docs/evidence/backend-ci-baseline.md) |
 | Order outbox T01 | Checkout and cancellation saved pending events; replay did not duplicate them. A forced cleanup failure rolled back the order and event. JDK 21 suite passed 11/11. | [Order outbox verification](docs/evidence/order-outbox-t01.md) |
+| M26.S02.T01 · Media migration | Local Flyway history includes V15; Product Media table existed before uploads. | [T01 migration](docs/evidence/media-t01-migration.log) |
+| M26.S02.T02 · Media JPA | Metadata persisted for ten demo images. An assigned-UUID mapping error was reproduced and fixed. | [T02 JPA](docs/evidence/media-t02-jpa.log) |
+| M26.S02.T03 · S3 storage | Upload and read worked against the private bucket with its actual region; independent S3 lookup checked deleted and retained objects. | [T03 S3](docs/evidence/media-t03-s3.log) |
+| M26.S02.T04 · Upload | Ten demo products received ten images through the admin APIs; first upload returned `201`. MIME, size, and image-count rejection cases remain untested. | [T04 upload](docs/evidence/media-t04-upload.log) |
+| M26.S02.T05 · Read/Product | Anonymous image GET returned `200`, `image/jpeg`, 21,293 bytes after the public route fix. Browser rendering and inactive Product behavior remain untested. | [T05 read](docs/evidence/media-t05-read.log) |
+| M26.S02.T06 · Primary/delete/cache | Normal, primary, and last-image DELETE returned `200`; wrong-Product DELETE returned `404`. S3 confirmed deleted objects absent. PUT-primary, cache eviction, and concurrent updates still need direct tests. | [T06 delete](docs/evidence/media-t06-primary-delete.log), [combined smoke](docs/evidence/media-s3-smoke.log) |
 
 ## Roadmap
 
-```mermaid
-flowchart LR
-    V1["V1 · Modular monolith"] --> Core["V2 core · 5 services + gateway"]
-    Core --> Full["V2 expanded · 13 services + gateway"]
-    Full --> K8s["V3 · Local Kubernetes"]
-    K8s --> CI["V4 · CI and handoff"]
-```
+The active roadmap is [V1 Monolith](.lab/document/remake/ROADMAP.md). The sequence is core regression and operations, expanded business modules, cross-module acceptance, AWS release preparation, and deployment. Service extraction is paused.
 
 ### V1 · Modular monolith
 
@@ -187,8 +193,18 @@ flowchart LR
 | M09 · Notification | PostgreSQL inbox fed by Kafka order events | Implemented; failure replay and DLT deferred |
 | M10 · Frontend | React, TypeScript, and Vite shopper and back-office flows | Implemented in source; live backend verification pending |
 | M11 · Monolith gate | Clean start, end-to-end flows, regression evidence, and packaging | Pending |
+| M26 · Media | Product Media metadata, S3 upload/read, primary selection, deletion, and Product image URL | T01–T06 implemented; local smoke recorded with the gaps listed above. T07 cleanup pending |
+| M27 · Favourite | Per-user saved products | Planned |
+| M28 · Rating | Purchase-aware ratings | Planned |
+| M29 · Search | Search filters, suggestions, and indexing | Planned |
+| M30 · Tax | Server tax quote and order snapshot | Planned |
+| M31 · Promotion | Coupons and redemption | Planned |
+| M32 · Payment | Online payment alongside COD | Planned |
+| M33 · Shipping | Quote, shipment, and tracking | Planned |
+| M34 · Expanded V1 acceptance | Cross-module COD and online end-to-end checks | Planned |
+| M11.S06–S07 · AWS release | Release preparation, CD, deployment, smoke, and rollback | Planned after acceptance |
 
-### V2 · Core services
+### V2 · Core services (paused)
 
 | Module | Planned outcome |
 | --- | --- |
@@ -200,7 +216,7 @@ flowchart LR
 | M17 · Observability | Add Micrometer metrics, request correlation, and tracing. |
 | M18 · Core gate | Run five services plus the gateway in Compose and verify API parity. |
 
-### V2 · Expanded services
+### Legacy V2 expansion plan (superseded by V1 business modules)
 
 | Module | Planned outcome |
 | --- | --- |

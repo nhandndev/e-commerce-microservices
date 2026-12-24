@@ -1,0 +1,3 @@
+M26.S02.T05 — Public image read — 2026-12-24
+Before adding /api/v1/media/*/content to public GET security paths, anonymous GET returned HTTP 401. After the rule was added, GET /api/v1/media/f90188c9-1c46-43ad-8d82-ccbdaff4f292/content returned HTTP 200, Content-Type image/jpeg, 21293 bytes.
+ProductResponse and AdminProductResponse include imageUrl from the primary ProductMedia ID; Java 21 Maven compile passed. Browser rendering and inactive-product response were not exercised in this run.

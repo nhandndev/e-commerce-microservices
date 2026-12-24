@@ -18,6 +18,8 @@ import com.example.shopcore.common.exception.AppException;
 import com.example.shopcore.common.exception.ErrorCode;
 import com.example.shopcore.inventory.entity.StockAdjustment;
 import com.example.shopcore.inventory.repository.StockAdjustmentRepository;
+import com.example.shopcore.media.entity.ProductMedia;
+import com.example.shopcore.media.repository.ProductMediaRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +45,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final StockAdjustmentRepository stockAdjustmentRepository;
+    private final ProductMediaRepository productMediaRepository;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -229,6 +232,7 @@ public class ProductService {
                 .categoryId(product.getCategoryId())
                 .priceVnd(product.getPriceVnd())
                 .stock(product.getStock())
+                .imageUrl(buildPrimaryImageUrl(product.getId()))
                 .build();
     }
 
@@ -243,6 +247,16 @@ public class ProductService {
                 .stock(product.getStock())
                 .active(product.isActive())
                 .version(product.getVersion())
+                .imageUrl(buildPrimaryImageUrl(product.getId()))
                 .build();
     }
+
+    private String buildPrimaryImageUrl(UUID productId) {
+        return productMediaRepository.findByProductIdAndIsPrimaryTrue(productId)
+                .map(ProductMedia::getId)
+                .map(mediaId -> "/api/v1/media/" + mediaId + "/content")
+                .orElse(null);
+    }
+
+
 }

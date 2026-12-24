@@ -36,7 +36,8 @@ public class SecurityConfig {
             "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"
     };
     private static final String[] PUBLIC_GET_PATHS = {
-            "/actuator/health", "/actuator/info", "/api/v1/categories", "/api/v1/products", "/api/v1/products/*"
+            "/actuator/health", "/actuator/info", "/api/v1/categories", "/api/v1/products", "/api/v1/products/*",
+            "/api/v1/media/*/content"
     };
     private static final String[] SWAGGER_GET_PATHS = {
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**"
@@ -47,7 +48,8 @@ public class SecurityConfig {
     };
     private static final String[] CATALOG_MANAGEMENT_PATHS = {
             "/api/v1/admin/categories", "/api/v1/admin/categories/*",
-            "/api/v1/admin/products", "/api/v1/admin/products/*"
+            "/api/v1/admin/products", "/api/v1/admin/products/*",
+            "/api/v1/admin/products/*/media", "/api/v1/admin/products/*/media/*"
     };
     private static final String[] USER_CART_PATHS = {
             "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*"
@@ -63,6 +65,7 @@ public class SecurityConfig {
             "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
             "/api/v1/admin/categories", "/api/v1/admin/categories/*",
             "/api/v1/admin/products", "/api/v1/admin/products/*",
+            "/api/v1/admin/products/*/media", "/api/v1/admin/products/*/media/*",
             "/api/v1/admin/stock-adjustments/products/*",
             "/api/v1/admin/orders/*/status",
             "/api/v1/cart", "/api/v1/cart/items", "/api/v1/cart/items/*",

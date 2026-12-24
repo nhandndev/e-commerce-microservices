@@ -1,0 +1,3 @@
+M26.S02.T02 — ProductMedia JPA — 2026-12-24
+Observed through the running backend and local PostgreSQL: ProductMediaRepository saved and read metadata for 10 uploaded images. Final demo dataset: 10 MEDIA-DEMO products, 10 product_media rows, and 10 primary flags. Java 21 Maven compile passed.
+During smoke, upload returned HTTP 409 when ProductMedia had @GeneratedValue while MediaService supplied the UUID. Removing @GeneratedValue fixed the JPA save; subsequent upload returned HTTP 201.

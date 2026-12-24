@@ -1,0 +1,6 @@
+M26.S02.T06 — Primary selection, delete, cache — 2026-12-24
+DELETE normal image bdd4860f-70d1-4745-82fa-9a67f8ccb3f6: HTTP 200; product image rows 3 -> 2; primary rows stayed 1.
+DELETE current primary initially returned HTTP 500 due to the unique index on product_id WHERE is_primary. Added repository.flush() after setting the old primary false. After fix, DELETE primary with another image remaining returned HTTP 200; image rows 2 -> 1, primary rows stayed 1.
+DELETE last primary: HTTP 200; image rows 1 -> 0, primary rows 1 -> 0. DELETE media belonging to another Product: HTTP 404.
+Independent S3 verification found all three deleted object keys ABSENT and a retained control object PRESENT. Full combined run: media-s3-smoke.log.
+The PUT primary endpoint and Redis eviction were implemented but not independently exercised here; concurrency for two primary updates was not tested.

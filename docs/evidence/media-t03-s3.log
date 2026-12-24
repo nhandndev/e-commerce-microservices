@@ -1,0 +1,3 @@
+M26.S02.T03 — S3 storage — 2026-12-24
+Observed with the private S3 bucket: initial upload returned HTTP 503 because AWS_REGION was ap-southeast-1 while the bucket response header reported ap-south-1. With the bucket region, upload returned HTTP 201; reading an uploaded image through backend returned HTTP 200, image/jpeg, 21293 bytes.
+Independent S3 list_objects_v2 verification: deleted test objects bdd4860f-70d1-4745-82fa-9a67f8ccb3f6, a6e687a2-dcbb-40fc-b77a-50e537f17b74, a74b1a39-660f-438a-9f6f-bd7ab84bd66b were ABSENT; retained control object f84441cb-eff7-428a-b89f-b1ee71e684c2 was PRESENT. Bucket name and credentials omitted.

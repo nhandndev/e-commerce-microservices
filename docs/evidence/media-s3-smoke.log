@@ -1,0 +1,25 @@
+Shopcore Media local smoke — 2026-12-24
+Environment: backend local port 8081, PostgreSQL Docker port 5433, private S3 bucket (name and credentials omitted).
+
+Initial state: product_media row count = 0.
+S3 bucket region discovered from response header: ap-south-1. Configured ap-southeast-1 returned S3 HTTP 301, surfaced by API as 503. Local .env region corrected.
+First upload after region correction returned 409: ProductMedia had @GeneratedValue while service assigned UUID. Removed @GeneratedValue.
+First upload after correction: HTTP 201, media a6e687a2-dcbb-40fc-b77a-50e537f17b74.
+Created 10 MEDIA-DEMO products via admin API and uploaded matching JPEG files via Media API: 10 successful uploads.
+
+DELETE normal image bdd4860f-70d1-4745-82fa-9a67f8ccb3f6: HTTP 200; remaining rows 2; primary rows 1.
+DELETE primary image with another image remaining initially: HTTP 500 due to unique primary index. Added repository.flush() after clearing old primary.
+DELETE primary image with another image remaining after fix: HTTP 200; remaining rows 1; primary rows 1.
+DELETE final primary image: HTTP 200; remaining rows 0; primary rows 0.
+DELETE image from wrong Product: HTTP 404.
+GET public image before SecurityConfig rule: HTTP 401. Added /api/v1/media/*/content to public GET paths.
+GET public image after fix: HTTP 200, Content-Type image/jpeg, 21293 bytes.
+
+Final demo dataset: 10 MEDIA-DEMO products, 10 media rows, 10 primary images.
+Java 21 Maven compile: PASS (exit 0).
+
+Independent S3 verification (2026-12-24): list_objects_v2 with exact object-key prefixes showed all three deleted media objects ABSENT:
+- bdd4860f-70d1-4745-82fa-9a67f8ccb3f6: ABSENT
+- a6e687a2-dcbb-40fc-b77a-50e537f17b74: ABSENT
+- a74b1a39-660f-438a-9f6f-bd7ab84bd66b: ABSENT
+Control object f84441cb-eff7-428a-b89f-b1ee71e684c2: EXISTS.

@@ -1,0 +1,4 @@
+M26.S02.T04 — Product media upload — 2026-12-24
+Admin login HTTP 200. First valid JPEG upload after fixes HTTP 201, media ID a6e687a2-dcbb-40fc-b77a-50e537f17b74, 21293 bytes, sortOrder 0, primary true.
+Nine further MEDIA-DEMO products received images successfully through POST /api/v1/admin/products/{productId}/media. Final dataset after delete-test restoration: 10 demo products and 10 media rows, one primary image per product. Product demo data was created via admin API; Media metadata was created via upload API.
+No claim is made here for MIME/size/limit rejection tests.

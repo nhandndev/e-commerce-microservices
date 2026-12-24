@@ -15,4 +15,5 @@ public class ProductResponse {
     private final UUID categoryId;
     private final long priceVnd;
     private final int stock;
+    private final String imageUrl;
 }

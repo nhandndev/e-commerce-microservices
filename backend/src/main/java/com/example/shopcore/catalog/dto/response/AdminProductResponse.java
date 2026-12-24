@@ -17,4 +17,5 @@ public class AdminProductResponse {
     private final int stock;
     private final boolean active;
     private final Long version;
+    private final String imageUrl;
 }
