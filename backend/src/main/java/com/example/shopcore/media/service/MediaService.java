@@ -11,9 +11,12 @@ import jakarta.transaction.Transactional;
 import com.example.shopcore.media.dto.response.ProductMediaResponse;
 import com.example.shopcore.media.dto.response.MediaContentResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MediaService {
     private static final String PRODUCT_DETAIL_CACHE_PREFIX = "shopcore:catalog:product:";
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
@@ -67,6 +71,18 @@ public class MediaService {
                 }
                 UUID mediaId = UUID.randomUUID();
                 String objectKey = "products/" + productId + "/" + mediaId;
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) {
+                            try {
+                                mediaStorage.deleteFile(objectKey);
+                            } catch (RuntimeException exception) {
+                                log.error("Could not remove S3 object after upload rollback: {}", objectKey, exception);
+                            }
+                        }
+                    }
+                });
                 mediaStorage.uploadFile(objectKey, fileBytes, contentType);
                 ProductMedia image = ProductMedia.builder()
                         .id(mediaId)

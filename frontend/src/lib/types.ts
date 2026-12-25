@@ -10,7 +10,7 @@ export interface PageResponse<T> {
 }
 export interface User { id: Id; username: string; fullName: string; email: string; roles: Role[] }
 export interface Tokens { accessToken: string; authenticated: boolean }
-export interface Category { id: Id; name: string; active: boolean }
+export interface Category { id: Id; name: string; active: boolean; imageUrl?: string | null }
 export interface Product { id: Id; sku: string; name: string; description?: string; categoryId: Id; priceVnd: number; stock: number; imageUrl?: string }
 export interface AdminProduct extends Product { active: boolean; version: number }
 export interface CartItem { id: Id; productId: Id; quantity: number }

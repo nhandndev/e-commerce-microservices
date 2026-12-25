@@ -51,7 +51,7 @@ export function StorePage() {
       <div className="category-heading"><h2 id="category-heading">Find by category</h2></div>
       {categoryError ? <ErrorNotice error={categoryError} /> : <div className="category-grid">
         <button className={categoryId ? "category-tile" : "category-tile active"} type="button" aria-pressed={!categoryId} onClick={() => changeParams({ categoryId: "", page: "" })}><span className="category-symbol">All</span><span>All products</span></button>
-        {categories.map(category => <button className={categoryId === category.id ? "category-tile active" : "category-tile"} type="button" key={category.id} aria-pressed={categoryId === category.id} onClick={() => changeParams({ categoryId: category.id, page: "" })}><span className="category-symbol">{category.name.trim().slice(0, 1).toLocaleUpperCase("en-US")}</span><span>{category.name}</span></button>)}
+        {categories.map(category => <button className={categoryId === category.id ? "category-tile active" : "category-tile"} type="button" key={category.id} aria-pressed={categoryId === category.id} onClick={() => changeParams({ categoryId: category.id, page: "" })}><span className="category-symbol">{category.imageUrl ? <img src={category.imageUrl} alt="" loading="lazy" /> : category.name.trim().slice(0, 1).toLocaleUpperCase("en-US")}</span><span>{category.name}</span></button>)}
       </div>}
     </section>
     <section id="catalog" className="page-container catalog-section">

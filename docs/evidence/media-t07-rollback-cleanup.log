@@ -1,0 +1,23 @@
+M26.S02.T07 — S3 rollback cleanup — 2026-12-25
+
+Environment: local PostgreSQL, private S3 bucket, isolated backend at port 8081. Secrets and bucket name omitted.
+
+Negative upload checks on backend port 8080:
+- text/plain upload: HTTP 415
+- image/jpeg body of 5,242,881 bytes: HTTP 413
+- Product Media row count remained 1 after both rejected uploads.
+
+Primary/cache check on backend port 8081:
+- Before PUT: primary media f84441cb-eff7-428a-b89f-b1ee71e684c2; Redis product-detail key EXISTS = 1.
+- PUT media c5c6ac41-90ba-4dab-bc8a-2878c91e532d as primary: success true.
+- After PUT: old media primary=false, selected media primary=true; Redis key EXISTS = 0.
+
+Forced database rollback check:
+- Created a temporary PostgreSQL trigger rejecting ProductMedia INSERT for demo Product c3177baa-f408-4e1b-a506-63d3ae143cb1.
+- S3 objects under that demo Product before request: 3.
+- Upload response: HTTP 500 (forced database failure).
+- S3 objects under that demo Product after request: 3; ProductMedia rows: 2.
+- Dropped the temporary trigger and function after the test.
+- Compared S3 object keys with DB metadata: one older orphan c0d0fc59-9126-4c29-8ece-7920d87024b0 from an earlier failed upload was identified and deleted. The two current ProductMedia objects were retained.
+
+The new rollback cleanup handled the forced DB failure. This test does not prove cleanup for a process crash or S3 timeout after accepting an upload.
