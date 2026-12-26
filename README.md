@@ -6,8 +6,15 @@ Shopcore is an e-commerce application for a single store with a public catalog, 
 
 V1 runs as one Spring Boot application. Authentication, Catalog, Inventory, Cart, Order, Redis product caching, Kafka-backed Notification, and Product Media are implemented. Media T01–T06 have local evidence; T07 cleanup and the expanded V1 acceptance gate remain open. The last recorded outbox Maven run passed **11 of 11 tests**; the latest Media run was a Java 21 compile and live API/S3 smoke, not a full Maven suite. A React frontend builds locally; end-to-end browser verification remains open. Service extraction is paused until V1 is complete and deployed.
 
+## AWS architecture
+
+![Shopcore AWS architecture across two Availability Zones](docs/architecture/shopcore-aws-target.png)
+
+This is the planned deployment architecture. AWS deployment has not been completed.
+
 ## Contents
 
+- [AWS architecture](#aws-architecture)
 - [Features and API](#features-and-api)
 - [Architecture and data](#architecture-and-data)
 - [Technology stack](#technology-stack)
@@ -35,12 +42,6 @@ The [frontend guide](frontend/README.md) covers local setup, API integration, sc
 Guests can browse the active catalog and register or log in. The security filter checks `USER`, `PRODUCT_MANAGER`, and `ADMIN` by endpoint. Customer operations also check ownership. Successful responses generally use `ApiResponse<T>`. Paginated responses carry `page`, `size`, `sort`, `totalPages`, `totalElements`, and `content`. MVC errors handled by the application use Problem Details with an application error code.
 
 ## Architecture and data
-
-### Proposed AWS architecture
-
-![Shopcore proposed AWS architecture across two Availability Zones](docs/architecture/shopcore-aws-target.png)
-
-This diagram shows the planned AWS deployment. The V1 application currently runs as a monolith; the AWS resources shown here have not been deployed.
 
 ```mermaid
 flowchart LR
