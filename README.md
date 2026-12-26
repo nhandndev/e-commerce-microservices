@@ -36,6 +36,12 @@ Guests can browse the active catalog and register or log in. The security filter
 
 ## Architecture and data
 
+### Proposed AWS architecture
+
+![Shopcore proposed AWS architecture across two Availability Zones](docs/architecture/shopcore-aws-target.png)
+
+This diagram shows the planned AWS deployment. The V1 application currently runs as a monolith; the AWS resources shown here have not been deployed.
+
 ```mermaid
 flowchart LR
     Client["React web / Swagger UI"] --> App["ShopcoreApplication<br/>Spring MVC + Spring Security"]
